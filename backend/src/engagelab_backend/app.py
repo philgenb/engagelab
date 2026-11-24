@@ -7,6 +7,7 @@ from uuid import UUID
 
 from engagelab_pipeline.lsl import LSLUnavailable, discover
 from engagelab_pipeline.recorder import Recorder, RecordingConflict
+from engagelab_pipeline.session_metrics import load_session_metrics
 from engagelab_pipeline.sources.video_control import VideoCaptureError
 from engagelab_pipeline.storage import SessionStore
 from engagelab_pipeline.video_timing import load_video_timing
@@ -205,6 +206,25 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
         return FileResponse(
             path, media_type="application/octet-stream", filename=f"{session_id}.xdf"
         )
+
+    @app.get("/api/sessions/{session_id}/metrics")
+    def session_metrics(session_id: UUID):
+        """Return saved numeric channels on the shared session timeline."""
+        try:
+            saved = store.get(str(session_id))
+        except FileNotFoundError as exc:
+            raise HTTPException(404, "Session not found") from exc
+        if saved["status"] == "recording":
+            raise HTTPException(409, "Stop the recording before viewing its metrics")
+        directory = store.directory(str(session_id))
+        if directory.resolve().parent != store.root.resolve():
+            raise HTTPException(404, "Session not found")
+        try:
+            return load_session_metrics(directory, saved)
+        except FileNotFoundError as exc:
+            raise HTTPException(404, "Recording data could not be found") from exc
+        except (KeyError, TypeError, ValueError, OSError) as exc:
+            raise HTTPException(422, "Could not read the recorded metrics") from exc
 
     @app.get("/api/sessions/{session_id}/streams/{stream_index}/video")
     def video(session_id: UUID, stream_index: int, download: bool = False):

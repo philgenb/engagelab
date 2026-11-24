@@ -168,6 +168,51 @@ def test_xdf_download_and_active_recording_guard(tmp_path):
         assert client.get(url).status_code == 404
 
 
+def test_metrics_api_reads_legacy_channels_and_marks_missing_data(tmp_path):
+    app = create_app(tmp_path)
+    session = app.state.store.create("Early recording")
+    session.update(
+        status="completed",
+        duration_seconds=8,
+        streams=[
+            {
+                "uid": "heart",
+                "name": "Heart rate",
+                "type": "HeartRate",
+                "nominal_srate": 1,
+                "channel_format": "float32",
+            }
+        ],
+    )
+    app.state.store.save(session)
+    directory = app.state.store.directory(session["id"])
+    (directory / "stream_00.jsonl").write_text(
+        '{"session_seconds":[1,2,5,6,7],"values":[[70],[75],[90],[null],[83]]}\n'
+    )
+    (directory / "stream_00.xml").write_text(
+        "<info><desc><channels><channel><label>bpm</label><unit>bpm</unit>"
+        "</channel></channels></desc></info>"
+    )
+    url = f"/api/sessions/{session['id']}/metrics"
+    with TestClient(app) as client:
+        response = client.get(url)
+        assert response.status_code == 200
+        payload = response.json()
+        assert payload["duration_seconds"] == 8
+        [stream] = payload["streams"]
+        assert stream["channels"] == [
+            {
+                "index": 0,
+                "label": "bpm",
+                "unit": "bpm",
+                "points": [[1, 70], [2, 75], [3.5, None], [5, 90], [6, None], [7, 83]],
+            }
+        ]
+        session["status"] = "recording"
+        app.state.store.save(session)
+        assert client.get(url).status_code == 409
+
+
 def test_missing_labrecorder_is_reported_without_a_generic_connection_error(tmp_path, monkeypatch):
     from engagelab_pipeline.xdf import XDFUnavailable
 

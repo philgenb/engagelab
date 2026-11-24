@@ -18,6 +18,14 @@ def default_data_dir() -> Path:
     return Path(os.environ.get("ENGAGELAB_DATA_DIR", Path(__file__).resolve().parents[3] / "data"))
 
 
+def legacy_samples(path: Path):
+    """Yield samples and session times from an older JSON Lines recording."""
+    with path.open(encoding="utf-8") as recording:
+        for line in recording:
+            chunk = json.loads(line)
+            yield from zip(chunk["values"], chunk["session_seconds"], strict=True)
+
+
 class SessionStore:
     """Manage session metadata and files in per-session UUID directories."""
 

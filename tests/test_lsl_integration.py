@@ -58,7 +58,9 @@ def test_three_real_lsl_streams_are_recorded_to_xdf_and_closed(tmp_path):
 @pytest.mark.integration
 def test_xdf_video_markers_drive_playback_for_two_different_start_times(tmp_path):
     import json
+    from uuid import uuid4
 
+    from engagelab_pipeline.session_metrics import load_session_metrics
     from engagelab_pipeline.sources.screen import ScreenConfig, create_stream_info
     from engagelab_pipeline.sources.video_control import VideoServer
     from engagelab_pipeline.sources.video_service import VideoService
@@ -90,10 +92,18 @@ def test_xdf_video_markers_drive_playback_for_two_different_start_times(tmp_path
         webcam_info(lsl, camera_config, servers[1]),
     ]
     outlets = [lsl.StreamOutlet(info) for info in infos]
+    metric_info = lsl.StreamInfo("Input activity test", "Input", 1, 10, "float32", uuid4().hex)
+    channel = metric_info.desc().append_child("channels").append_child("channel")
+    channel.append_child_value("label", "key_presses")
+    channel.append_child_value("unit", "count")
+    metric = lsl.StreamOutlet(metric_info)
     stop = threading.Event()
 
     def publish():
+        sample_index = 0
         while not stop.is_set():
+            metric.push_sample([25 if sample_index % 12 == 0 else 3], timestamp=lsl.local_clock())
+            sample_index += 1
             for service, outlet in zip(services, outlets, strict=True):
                 # Avoid blocking the screen while the webcam simulates device startup.
                 if not service.lock.acquire(blocking=False):
@@ -112,8 +122,8 @@ def test_xdf_video_markers_drive_playback_for_two_different_start_times(tmp_path
     recorder = Recorder(SessionStore(tmp_path))
     try:
         session = recorder.store.create("Synthetic video synchronization")
-        recorder.start(session["id"], [outlet.get_info().uid() for outlet in outlets])
-        time.sleep(1.3)
+        recorder.start(session["id"], [outlet.get_info().uid() for outlet in [*outlets, metric]])
+        time.sleep(2.4)
         result = recorder.stop()
         assert result["status"] == "completed", result.get("error")
         directory = recorder.store.directory(session["id"])
@@ -134,6 +144,15 @@ def test_xdf_video_markers_drive_playback_for_two_different_start_times(tmp_path
             ]
             assert len(frames) >= len(timing["points"])
             assert result["streams"][index]["video_status"] == "ready"
+
+        analysis = load_session_metrics(directory, result)
+        [source] = analysis["streams"]
+        [signal] = source["channels"]
+        assert signal["label"] == "key_presses"
+        assert signal["unit"] == "count"
+        assert max(value for _, value in signal["points"] if value is not None) == 25
+        assert all(0 <= stamp < analysis["duration_seconds"] for stamp, _ in signal["points"])
+        assert analysis["duration_seconds"] == mappings[0]["duration_seconds"]
     finally:
         recorder.close()
         stop.set()

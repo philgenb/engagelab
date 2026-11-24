@@ -4,6 +4,7 @@ import json
 import math
 from pathlib import Path
 
+from .storage import legacy_samples
 from .xdf import load_recording, session_samples
 
 
@@ -46,7 +47,7 @@ def load_video_timing(directory: Path, stream_index: int, duration: float) -> di
             rows = zip(values.tolist(), times.tolist(), strict=True)
             duration = stop - start
         else:
-            rows = legacy_markers(paths[1])
+            rows = legacy_samples(paths[1])
         points = []
         for sample, session_seconds in rows:
             if len(sample) != 1:
@@ -70,11 +71,3 @@ def load_video_timing(directory: Path, stream_index: int, duration: float) -> di
         return {"points": points, "duration_seconds": duration}
     except (KeyError, TypeError, OverflowError) as exc:
         raise ValueError("Video synchronization files are malformed") from exc
-
-
-def legacy_markers(path: Path):
-    """Yield frame index samples and session times from an older JSON Lines recording."""
-    with path.open(encoding="utf-8") as markers:
-        for line in markers:
-            chunk = json.loads(line)
-            yield from zip(chunk["values"], chunk["session_seconds"], strict=True)
