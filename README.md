@@ -127,6 +127,28 @@ Timestamps use the LSL clock immediately after a successful camera read, before 
 camera exposure and driver buffering latency are not corrected. Preview remains capped
 at 5 fps. Actual device permissions and performance need checking on the target camera.
 
+## Keyboard and mouse activity
+
+```sh
+pip install -e '.[input]'
+engagelab input
+```
+
+In PyCharm, start **EngageLab Input Activity**. In **New recording**, click **Discover streams**
+and select **Input Activity** alongside the video or sensor streams you want to record.
+On macOS, allow **Input Monitoring** for the app launching the command in
+**System Settings > Privacy & Security** and restart that app when prompted.
+
+The publisher measures desktop-wide activity while it is running. It sends a sample every
+second with `key_presses` (key-down events including automatic repeats), `mouse_clicks` (button
+presses), and `mouse_distance_px` (distance between consecutive pointer positions). Games that
+lock or recenter the pointer can affect the measured distance. The publisher sends only these
+summaries, including zero values during idle seconds. Stop it with Ctrl+C when finished.
+
+LabRecorder stores the selected stream in `recording.xdf`. The timestamps mark the ends
+of the one-second windows on the shared LSL clock. EngageLab includes only complete windows
+within the recording interval in its session sample count.
+
 ## Synchronized playback
 
 Gameplay is displayed with the webcam in the upper-right corner, in live view and session

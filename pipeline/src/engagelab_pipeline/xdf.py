@@ -213,13 +213,21 @@ def load_recording(directory: Path, session: dict) -> tuple[dict[str, dict], flo
 
 
 def session_samples(stream: dict, start: float, stop: float):
-    """Return samples in the half-open session interval and their relative times.
+    """Return samples within the session and their relative times.
 
-    Include the start and exclude the stop. Subtract start from each retained
-    timestamp to express it in seconds since the session began.
+    Point samples use the half-open session interval. End-stamped summaries
+    are included when their entire window is within the session.
     """
     timestamps = stream["time_stamps"]
     mask = (timestamps >= start) & (timestamps < stop)
+    desc = (stream.get("info", {}).get("desc") or [None])[0]
+    if isinstance(desc, dict) and desc.get("timestamp_reference") == ["window_end"]:
+        try:
+            window = float(desc["aggregation_window_seconds"][0])
+        except (KeyError, IndexError, TypeError, ValueError):
+            window = 0.0
+        if np.isfinite(window) and window > 0:
+            mask = (timestamps - window >= start) & (timestamps <= stop)
     values = stream["time_series"]
     if isinstance(values, list):
         values = [value for value, include in zip(values, mask, strict=True) if include]

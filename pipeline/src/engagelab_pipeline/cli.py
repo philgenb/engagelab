@@ -9,6 +9,7 @@ from pathlib import Path
 from .demo import run_demo
 from .lsl import discover
 from .recorder import Recorder
+from .sources.input_activity import InputCaptureError, run_input_activity
 from .sources.screen import ScreenConfig, list_monitors, run_screen
 from .sources.video_control import VideoCaptureError
 from .sources.webcam import WebcamConfig, run_webcam
@@ -19,13 +20,14 @@ from .xdf import XDFUnavailable
 def main() -> None:
     """Run stream discovery, a publisher, or a timed recording.
 
-    Demo, screen, and webcam publishers run until interrupted. Timed recordings
+    Demo, screen, webcam, and input publishers run until interrupted. Timed recordings
     use the same session store and recorder as the HTTP API and finalize on exit.
     """
     parser = argparse.ArgumentParser(prog="engagelab")
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("discover", help="List available LSL streams")
     commands.add_parser("demo", help="Publish three synthetic modality streams")
+    commands.add_parser("input", help="Publish one-second keyboard and mouse activity summaries")
     screen = commands.add_parser("screen", help="Publish a real screen-capture LSL stream")
     screen.add_argument("--list-monitors", action="store_true")
     screen.add_argument("--monitor", type=int, default=1)
@@ -64,6 +66,12 @@ def main() -> None:
             "Publishing synthetic HeartRate, Input, and Game streams. Ctrl+C to stop.", flush=True
         )
         run_demo(stop)
+        return
+    if args.command == "input":
+        try:
+            run_input_activity(stop)
+        except InputCaptureError as exc:
+            parser.exit(2, f"Error: {exc}\n")
         return
     if args.command == "screen":
         try:

@@ -12,6 +12,7 @@ dependencies = ["pylsl>=1.17,<2", "pyxdf>=1.18,<2", "fastapi>=0.115,<1", "uvicor
 [project.optional-dependencies]
 screen = ["mss>=10,<11", "Pillow>=11,<13", "av>=15,<20"]
 webcam = ["opencv-python-headless>=4.10,<5", "Pillow>=11,<13", "av>=15,<20"]
+input = ["pynput>=1.8,<2"]
 xdf-build = ["cmake>=3.28,<5"]
 dev = ["pytest>=8,<10", "httpx>=0.27,<1", "ruff>=0.9,<1"]
 
