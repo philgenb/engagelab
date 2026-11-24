@@ -1,5 +1,6 @@
 """Publish one-second summaries of keyboard and pointer activity over LSL."""
 
+import logging
 import math
 import sys
 from collections.abc import Callable
@@ -13,6 +14,10 @@ CHANNELS = (
     ("key_presses", "count"),
     ("mouse_clicks", "count"),
     ("mouse_distance_px", "px"),
+)
+MACOS_INPUT_PERMISSION = (
+    "Allow Input Monitoring for the app launching EngageLab in "
+    "System Settings > Privacy & Security, then quit and reopen that app."
 )
 
 
@@ -84,10 +89,7 @@ def capture_dependencies():
             from Quartz import CGPreflightListenEventAccess, CGRequestListenEventAccess
 
             if not CGPreflightListenEventAccess() and not CGRequestListenEventAccess():
-                raise InputCaptureError(
-                    "Allow Input Monitoring for the app launching EngageLab, "
-                    "then restart it and run the input publisher again."
-                )
+                raise InputCaptureError(MACOS_INPUT_PERMISSION)
     except ImportError as exc:
         raise InputCaptureError(
             "Could not load input listeners. Install with pip install -e '.[input]' "
@@ -95,6 +97,14 @@ def capture_dependencies():
         ) from exc
 
     return keyboard, mouse
+
+
+def _keep_listener_log(record: logging.LogRecord) -> bool:
+    """Skip pynput's Accessibility warning after the Input Monitoring check succeeds."""
+    return record.levelno != logging.WARNING or record.getMessage() != (
+        "This process is not trusted! Input event monitoring will not "
+        "be possible until it is added to accessibility clients."
+    )
 
 
 def create_stream_info(lsl):
@@ -128,6 +138,14 @@ def run_input_activity(stop: Event) -> None:
         keyboard.Listener(on_press=activity.key_pressed),
         mouse.Listener(on_move=activity.mouse_moved, on_click=activity.mouse_clicked),
     )
+    loggers = ()
+    if sys.platform == "darwin":
+        loggers = (
+            logging.getLogger("pynput.keyboard.Listener"),
+            logging.getLogger("pynput.mouse.Listener"),
+        )
+    for logger in loggers:
+        logger.addFilter(_keep_listener_log)
     started = []
     try:
         for listener in listeners:
@@ -137,12 +155,17 @@ def run_input_activity(stop: Event) -> None:
         print("Publishing Input Activity. Press Ctrl+C to stop.", flush=True)
         while not stop.wait(0.05):
             if not all(listener.is_alive() for listener in started):
-                raise InputCaptureError(
-                    "An input listener stopped. Check input permissions and restart the publisher."
+                guidance = (
+                    MACOS_INPUT_PERMISSION
+                    if sys.platform == "darwin"
+                    else "Check input permissions and restart the publisher."
                 )
+                raise InputCaptureError(f"An input listener stopped. {guidance}")
             for window_end, sample in activity.drain():
                 outlet.push_sample(sample, timestamp=window_end)
     finally:
+        for logger in loggers:
+            logger.removeFilter(_keep_listener_log)
         for listener in started:
             listener.stop()
         # Use the base Thread method so callback errors do not interrupt listener cleanup.

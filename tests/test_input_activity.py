@@ -1,5 +1,6 @@
 import threading
 from types import SimpleNamespace
+from uuid import uuid4
 
 import pytest
 from engagelab_pipeline.lsl import discover
@@ -46,6 +47,8 @@ def test_input_activity_is_discovered_and_recorded_in_xdf(tmp_path, monkeypatch)
 
     device = SimpleNamespace(Listener=DesktopListener)
     monkeypatch.setattr(input_activity, "capture_dependencies", lambda: (device, device))
+    publisher_id = uuid4()
+    monkeypatch.setattr(input_activity, "uuid4", lambda: publisher_id)
     stop = threading.Event()
     publisher = threading.Thread(
         target=input_activity.run_input_activity, args=(stop,), daemon=True
@@ -56,7 +59,7 @@ def test_input_activity_is_discovered_and_recorded_in_xdf(tmp_path, monkeypatch)
         streams = [
             stream
             for stream in discover(timeout=2.0)
-            if stream["source_id"].startswith("engagelab-input-")
+            if stream["source_id"] == f"engagelab-input-{publisher_id.hex}"
         ]
         assert len(streams) == 1
         stream = streams[0]

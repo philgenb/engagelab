@@ -136,8 +136,9 @@ engagelab input
 
 In PyCharm, start **EngageLab Input Activity**. In **New recording**, click **Discover streams**
 and select **Input Activity** alongside the video or sensor streams you want to record.
-On macOS, allow **Input Monitoring** for the app launching the command in
-**System Settings > Privacy & Security** and restart that app when prompted.
+On macOS, allow **Input Monitoring** in **System Settings > Privacy & Security** for
+the app launching the command, such as PyCharm or Terminal. Quit and reopen that app
+after granting access.
 
 The publisher measures desktop-wide activity while it is running. It sends a sample every
 second with `key_presses` (key-down events including automatic repeats), `mouse_clicks` (button
