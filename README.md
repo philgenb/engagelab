@@ -176,6 +176,13 @@ Restart the backend after updating to enable the `video-timing` API. Synchroniza
 is loaded once per opened session, without continuous timing requests during playback.
 Existing JSONL sessions use the previous reader and remain available without conversion.
 
+## Session analysis
+
+Open **Session library → View session → Analysis**. Each recorded numeric channel has
+its own chart on the shared playback timeline. Click a chart or its **Peak** button to
+seek, use the window selector to zoom in, and use the checkboxes to show or hide sources.
+Gaps are left blank. Sessions with only sensor data can use the same playback controls.
+
 ## Record without the UI
 
 With the demo publisher running:

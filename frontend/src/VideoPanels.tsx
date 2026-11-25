@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import type { ReactNode } from "react";
 import { ArrowDownToLine, LoaderCircle, Maximize, Pause, Play, RefreshCw, TriangleAlert, Video } from "lucide-react";
 import { request } from "./api";
 import { Badge, EmptyState, formatDuration } from "./components";
@@ -6,8 +7,11 @@ import type { Session, Stream } from "./types";
 import { SynchronizedPlayback, videoTarget } from "./videoPlayback";
 import type { VideoTiming } from "./videoPlayback";
 import { VideoLayout } from "./VideoLayout";
+import { formatTimelineTime } from "./metricTimeline";
+import type { TimelinePosition } from "./metricTimeline";
 
 type VideoSource = { stream: Stream; index: number; base: string };
+type RenderTimeline = (position: TimelinePosition) => ReactNode;
 
 function LivePreview({ url, source }: { url: string; source: string }) {
   const [attempt, setAttempt] = useState(0);
@@ -27,7 +31,9 @@ function LivePreview({ url, source }: { url: string; source: string }) {
   </div>;
 }
 
-function RecordedStage({ session, sources }: { session: Session; sources: VideoSource[] }) {
+function RecordedStage({ session, sources, renderTimeline }: {
+  session: Session; sources: VideoSource[]; renderTimeline?: RenderTimeline;
+}) {
   const [timings, setTimings] = useState<Record<number, VideoTiming> | null>(null);
   const [error, setError] = useState("");
   const [playing, setPlaying] = useState(false);
@@ -36,11 +42,13 @@ function RecordedStage({ session, sources }: { session: Session; sources: VideoS
   const [buffering, setBuffering] = useState(false);
   const [, setMediaVersion] = useState(0);
   const [retry, setRetry] = useState(0);
+  const cursor = useRef(0);
   const media = useRef(new Map<number, HTMLVideoElement>());
+  const duration = session.duration_seconds || 0;
   const available = useMemo(() => sources.filter(({ stream }) => stream.video_status === "ready"), [sources]);
   useEffect(() => {
     const controller = new AbortController();
-    setTimings(null); setError(""); setPlaying(false); setTime(0);
+    setTimings(null); setError(""); setPlaying(false); setBuffering(false);
     void Promise.all(available.map(async (source) => [source.index,
       await request<VideoTiming>(`/sessions/${encodeURIComponent(session.id)}/streams/${source.index}/video-timing`, { signal: controller.signal }),
     ] as const)).then((items) => {
@@ -52,10 +60,10 @@ function RecordedStage({ session, sources }: { session: Session; sources: VideoS
   }, [session.id, available, retry]);
   const engine = useMemo(() => timings ? new SynchronizedPlayback(available.map((source) => ({
     media: () => media.current.get(source.index), points: timings[source.index].points,
-  })), session.duration_seconds || 0, (message) => { setError(message); setPlaying(false); }) : null,
-  [timings, available, session.duration_seconds]);
+  })), duration, (message) => { setError(message); setPlaying(false); }) : null,
+  [timings, available, duration]);
   useEffect(() => () => engine?.pause(), [engine]);
-  useEffect(() => { engine?.seek(0); }, [engine]);
+  useEffect(() => { engine?.seek(cursor.current); }, [engine]);
   useEffect(() => {
     if (!engine) return;
     engine.rate = rate;
@@ -70,6 +78,7 @@ function RecordedStage({ session, sources }: { session: Session; sources: VideoS
       engine.tick((now - previous) / 1000);
       previous = now;
       if (now - painted > 80 || !engine.playing) {
+        cursor.current = engine.time;
         setTime(engine.time); setBuffering(engine.buffering); painted = now;
       }
       if (engine.playing) frame = requestAnimationFrame(animate); else setPlaying(false);
@@ -79,9 +88,14 @@ function RecordedStage({ session, sources }: { session: Session; sources: VideoS
     document.addEventListener("visibilitychange", hide);
     return () => { cancelAnimationFrame(frame); engine.pause(); document.removeEventListener("visibilitychange", hide); };
   }, [playing, engine]);
-  const ready = available.length > 0 && !!engine && available.every((source) =>
+  const ready = duration > 0 && !!engine && available.every((source) =>
     (media.current.get(source.index)?.readyState || 0) >= 2);
-  function seek(value: number) { engine?.seek(value); setTime(value); }
+  function seek(value: number) {
+    const next = Math.max(0, Math.min(value, duration));
+    cursor.current = next;
+    engine?.seek(next);
+    setTime(next);
+  }
   function video(source: VideoSource) {
     if (source.stream.video_status !== "ready") return <div className="source-unavailable">
       <TriangleAlert size={20} /><span>{source.stream.video_error || "No video available"}</span></div>;
@@ -97,29 +111,35 @@ function RecordedStage({ session, sources }: { session: Session; sources: VideoS
       {outside && <div className="source-unavailable"><Video size={20} /><span>No recording at this session time</span></div>}
     </>;
   }
-  return <>
-    <VideoLayout sources={sources} render={video} />
-    <div className="playback-controls">
-      <button className="icon-button playback-toggle" aria-label={playing ? "Pause all videos" : "Play all videos"}
-        disabled={!ready || !!error} onClick={() => setPlaying((value) => !value)}>
-        {playing ? <Pause size={20} /> : <Play size={20} />}</button>
-      <span className="mono playback-time">{formatDuration(time)} / {formatDuration(session.duration_seconds)}</span>
-      <input className="session-seek" type="range" aria-label="Session playback position" min={0}
-        max={session.duration_seconds || 0} step={0.01} value={time} disabled={!ready || !!error}
-        aria-valuetext={`${time.toFixed(2)} seconds into the session`}
-        onChange={(event) => seek(Number(event.target.value))} />
-      <select aria-label="Playback speed for all videos" value={rate} onChange={(event) => setRate(Number(event.target.value))}>
-        {[0.5, 1, 1.5, 2].map((value) => <option value={value} key={value}>{value}×</option>)}
-      </select>
+  const hasVideo = available.length > 0;
+  const displayTime = renderTimeline ? (seconds: number) => formatTimelineTime(seconds, 2) : formatDuration;
+  return <div className={`recorded-stage${renderTimeline ? " analysis-workspace" : ""}${renderTimeline && hasVideo ? " analysis-with-video" : ""}`}>
+    <div className="session-player">
+      {hasVideo && <VideoLayout sources={sources} render={video} />}
+      <div className="playback-controls">
+        <button className="icon-button playback-toggle" aria-label={playing ? "Pause session" : "Play session"}
+          disabled={!ready || !!error} onClick={() => setPlaying((value) => !value)}>
+          {playing ? <Pause size={20} /> : <Play size={20} />}</button>
+        <span className="mono playback-time">{displayTime(time)} / {displayTime(duration)}</span>
+        <input className="session-seek" type="range" aria-label="Session playback position" min={0}
+          max={duration} step={0.01} value={time}
+          disabled={renderTimeline ? !duration : !ready || !!error}
+          aria-valuetext={`${time.toFixed(2)} seconds into the session`}
+          onChange={(event) => seek(Number(event.target.value))} />
+        <select aria-label="Session playback speed" value={rate} onChange={(event) => setRate(Number(event.target.value))}>
+          {[0.5, 1, 1.5, 2].map((value) => <option value={value} key={value}>{value}×</option>)}
+        </select>
+      </div>
+      {error ? <div className="alert" role="alert"><TriangleAlert size={16} /><span>{error}</span>
+        <button className="text-button" onClick={() => setRetry((value) => value + 1)}>Retry synchronization</button></div>
+        : hasVideo && (!ready || buffering) && <div className="panel-footnote" role="status"><LoaderCircle size={14} className="spin" />
+          {buffering ? "Buffering recording…" : "Loading recording…"}</div>}
     </div>
-    {error ? <div className="alert" role="alert"><TriangleAlert size={16} /><span>{error}</span>
-      <button className="text-button" onClick={() => setRetry((value) => value + 1)}>Retry synchronization</button></div>
-      : <div className="panel-footnote" role="status">{!ready || buffering ? <LoaderCircle size={14} className="spin" /> : <Video size={14} />}
-        {!ready ? "Loading recording…" : buffering ? "Buffering recording…" : "Gameplay and webcam play in sync."}</div>}
-  </>;
+    {renderTimeline?.({ duration, time, seek })}
+  </div>;
 }
 
-export function SessionVideos({ session }: { session: Session }) {
+export function SessionVideos({ session, renderTimeline }: { session: Session; renderTimeline?: RenderTimeline }) {
   const active = session.status === "recording";
   const sources = useMemo(() => session.streams.map((stream, index) => ({
     stream, index, base: `/api/sessions/${encodeURIComponent(session.id)}/streams/${index}`,
@@ -127,24 +147,27 @@ export function SessionVideos({ session }: { session: Session }) {
     .sort((a, b) => Number(/webcam/i.test(a.stream.type)) - Number(/webcam/i.test(b.stream.type))),
   [session.id, session.streams]);
   const panel = useRef<HTMLElement>(null);
-  if (!sources.length) return null;
-  const gameplay = !/webcam/i.test(sources[0].stream.type);
+  if (!sources.length && !renderTimeline) return null;
+  const webcam = sources.length > 0 && /webcam/i.test(sources[0].stream.type);
+  const title = sources.length === 0 ? "Session playback" : active
+    ? webcam ? "Live webcam" : "Live gameplay"
+    : webcam ? "Webcam recording" : "Gameplay recording";
   return <section className="panel video-panel" ref={panel}>
-    <div className="panel-heading"><div><h2>{gameplay ? active ? "Live gameplay" : "Gameplay recording" : active ? "Live webcam" : "Webcam recording"}</h2>
-      <p>{sources.map(({ stream }) => stream.name).join(" + ")}</p></div>
-      <div className="video-toolbar">{active ? <Badge tone="warning">Live · up to 5 fps preview</Badge> : <Badge tone="positive">LSL session timeline</Badge>}
+    <div className="panel-heading"><div><h2>{title}</h2>
+      {!!sources.length && <p>{sources.map(({ stream }) => stream.name).join(" + ")}</p>}</div>
+      {!!sources.length && <div className="video-toolbar">{active ? <Badge tone="warning">Live · up to 5 fps preview</Badge> : <Badge tone="positive">LSL session timeline</Badge>}
         <button className="icon-button" aria-label="Fullscreen gameplay and webcam" onClick={() => {
           if (document.fullscreenElement) void document.exitFullscreen(); else void panel.current?.requestFullscreen().catch(() => undefined);
         }}><Maximize size={16} /></button>
-      </div>
+      </div>}
     </div>
     {active ? <VideoLayout sources={sources} render={(source) => <LivePreview url={`${source.base}/preview`} source={source.stream.name} />} />
-      : sources.some(({ stream }) => stream.video_status === "ready")
-        ? <RecordedStage key={session.id} session={session} sources={sources} />
+      : renderTimeline || sources.some(({ stream }) => stream.video_status === "ready")
+        ? <RecordedStage key={session.id} session={session} sources={sources} renderTimeline={renderTimeline} />
         : <EmptyState title="No video frames saved" description={sources.find(({ stream }) => stream.video_error)?.stream.video_error || "No finalized video is available."} />}
     {sources.filter(({ stream }) => stream.video_warning).map(({ stream }) => <div className="alert" role="alert" key={stream.uid}><TriangleAlert size={16} />{stream.video_warning}</div>)}
     {active ? <div className="panel-footnote"><Video size={14} />The MP4 records at the configured capture rate. Preview quality is reduced to limit load.</div>
-      : <div className="video-downloads">{sources.filter(({ stream }) => stream.video_status === "ready").map((source) =>
+      : sources.some(({ stream }) => stream.video_status === "ready") && <div className="video-downloads">{sources.filter(({ stream }) => stream.video_status === "ready").map((source) =>
         <a className="button button-secondary" key={source.stream.uid} href={`${source.base}/video?download=true`} download><ArrowDownToLine size={15} />{source.stream.name} MP4</a>)}</div>}
   </section>;
 }
