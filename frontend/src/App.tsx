@@ -170,7 +170,7 @@ function Setup({ recorder }: { recorder: RecorderState }) {
       <button className="text-button" onClick={() => navigate("recording")}>Open live monitor <ArrowRight size={15} /></button></div>}
     <form onSubmit={async (event) => { event.preventDefault(); if (await recorder.start()) navigate("recording"); }}>
       <div className="setup-grid">
-        <div className="panel-stack"><section className="panel"><div className="panel-heading"><h2>Session details</h2><span className="step-label">01</span></div>
+        <div className="panel-stack"><section className="panel"><div className="panel-heading"><h2>Session details</h2></div>
           <div className="fields"><label>Session name <span className="required-hint">Required</span>
             <input required maxLength={120} value={recorder.name} disabled={active || busy} onChange={(event) => recorder.setName(event.target.value)} placeholder="e.g. Pilot 01" /></label>
             <label>Game <span className="optional-hint">Optional</span><input maxLength={120} value={recorder.game} disabled={active || busy} onChange={(event) => recorder.setGame(event.target.value)} placeholder="e.g. Portal 2" /></label>
@@ -196,8 +196,6 @@ function Setup({ recorder }: { recorder: RecorderState }) {
         </div>
         <div className="panel-stack"><section className="panel capture-summary"><h2>Capture summary</h2>
           <div className="capture-counts"><div><strong>{recorder.selected.length}</strong><span>selected sources</span></div><div><strong>{channelCount}</strong><span>data channels</span></div></div>
-          <div className="summary-divider" /><dl className="definition-list"><div><dt>Acquisition</dt><dd>Lab Streaming Layer</dd></div><div><dt>Time reference</dt><dd>Common session clock</dd></div><div><dt>Output</dt><dd>Raw data & metadata</dd></div><div><dt>Storage</dt><dd>Local workspace</dd></div></dl>
-          <div className="capture-note"><ShieldCheck size={18} /><p>Original timestamps and clock offsets are preserved with each session.</p></div>
         </section><section className="panel checklist-panel"><h2>Before you record</h2>
           <Readiness label="Session name" value={recorder.name.trim() ? "Ready" : "Required"} ready={!!recorder.name.trim()} />
           <Readiness label="Data sources" value={recorder.selected.length ? `${recorder.selected.length} selected` : "Select sources"} ready={recorder.selected.length > 0} />
