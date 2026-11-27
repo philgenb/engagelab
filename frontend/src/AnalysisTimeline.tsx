@@ -4,7 +4,7 @@ import { ChevronLeft, ChevronRight, LoaderCircle, TriangleAlert } from "lucide-r
 import { request } from "./api";
 import { EmptyState } from "./components";
 import { markerLabel } from "./ExperimentMarkers";
-import { formatTimelineTime, keyPressPlot, metricPlot, nearestReading, phaseIntervals, timelineWindow } from "./metricTimeline";
+import { eventPlot, formatTimelineTime, metricPlot, nearestReading, phaseIntervals, timelineWindow } from "./metricTimeline";
 import type { MetricChannel, MetricStream, SessionMetrics, TimelinePosition } from "./metricTimeline";
 import type { SessionMarker } from "./types";
 
@@ -61,7 +61,7 @@ function Track({ channel, rate, color, start, end, time, hover, onHover, seek }:
   onHover: (seconds: number | null) => void; seek: (seconds: number) => void;
 }) {
   const plot = useMemo(() => channel.event_plot
-    ? keyPressPlot(channel.points, start, end)
+    ? eventPlot(channel.points, start, end)
     : metricPlot(channel.points, start, end),
   [channel.event_plot, channel.points, start, end]);
   const label = channelLabel(channel.label);
@@ -202,7 +202,7 @@ export function AnalysisTimeline({ sessionId, position }: { sessionId: string; p
     setError("");
     const query = new URLSearchParams();
     if (windowSeconds !== undefined) query.set("input_window_seconds", String(windowSeconds));
-    if (showRawInput) query.set("include_key_presses", "true");
+    if (showRawInput) query.set("include_input_events", "true");
     void request<SessionMetrics>(`/sessions/${encodeURIComponent(sessionId)}/metrics?${query}`, { signal: controller.signal })
       .then((data) => { if (!controller.signal.aborted) setMetrics(data); })
       .catch((failure: unknown) => {
@@ -217,14 +217,8 @@ export function AnalysisTimeline({ sessionId, position }: { sessionId: string; p
   const inputStreams = metrics.streams.filter((stream) => stream.input_window_seconds !== undefined);
   const savedWindow = inputStreams[0]?.input_window_seconds;
   const visibleStreams = showRawInput ? metrics.streams.map((stream) => {
-    if (!stream.key_press_points) return stream;
-    return { ...stream, channels: [...stream.channels, {
-      index: (stream.channels.at(-1)?.index ?? -1) + 1,
-      label: "Raw key presses",
-      unit: "count per event",
-      points: stream.key_press_points,
-      event_plot: true,
-    }] };
+    if (!stream.raw_input_channels) return stream;
+    return { ...stream, channels: [...stream.channels, ...stream.raw_input_channels] };
   }) : metrics.streams;
   if (!metrics.streams.length && !metrics.markers.length) return <EmptyState title="No recorded metrics"
     description="Record a source with numeric measurements, such as Input Activity, to see it here." />;
@@ -245,8 +239,8 @@ export function AnalysisTimeline({ sessionId, position }: { sessionId: string; p
         onClick={() => setShowRawInput((visible) => !visible)}>Show raw events</button>
     </div>}
     {errorAlert}
-    {!error && showRawInput && inputStreams.some((stream) => stream.key_press_points === undefined) &&
-      <p role="status">Loading key press timeline…</p>}
+    {!error && showRawInput && inputStreams.some((stream) => stream.raw_input_channels === undefined) &&
+      <p role="status">Loading raw input events…</p>}
     {savedWindow !== undefined && <form className="analysis-options input-window" onSubmit={(event) => {
       event.preventDefault();
       setWindowSeconds(Number(new FormData(event.currentTarget).get("input-window")));

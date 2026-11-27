@@ -83,6 +83,8 @@ def test_template_records_raw_clicks_and_markers_and_rebins_them(tmp_path, monke
         callbacks["on_press"]("b", False)
         callbacks["on_click"](0, 0, "right", True, False)
         callbacks["on_click"](0, 0, "right", False, False)
+        callbacks["on_move"](0, 0, False)
+        callbacks["on_move"](3, 4, False)
         assert client.post(f"{base}/markers", json={"label": "game_start"}).status_code == 200
         result = client.post("/api/recording/stop").json()
         assert result["status"] == "completed", result.get("error")
@@ -91,8 +93,8 @@ def test_template_records_raw_clicks_and_markers_and_rebins_them(tmp_path, monke
         data, start, end = load_recording(directory, result)
         recorded = data[stream["uid"]]
         values, times = session_samples(recorded, start, end)
-        assert values[:, 1].tolist() == [0, 1, 0, 0, 1, 0]
-        assert values[:, 3].tolist() == [0, 1, 1, 0, 2, 2]
+        assert values[:, 1].tolist() == [0, 1, 0, 0, 1, 0, 0]
+        assert values[:, 3].tolist() == [0, 1, 1, 0, 2, 2, 0]
         assert times[3] > times[0]
         assert len(times) == result["streams"][0]["sample_count"]
         sources = client.get(f"{base}/input-events/streams")
@@ -102,15 +104,24 @@ def test_template_records_raw_clicks_and_markers_and_rebins_them(tmp_path, monke
         response = client.get(event_url)
         assert response.status_code == 200, response.text
         raw = response.json()
-        assert raw["total"] == 6
+        assert raw["total"] == 7
         assert [event["values"] for event in raw["events"]] == values.tolist()
         assert [event["seconds"] for event in raw["events"]] == times.tolist()
         clicks = client.get(f"{event_url}&kind=clicks&limit=1&offset=1").json()
         assert clicks == {"offset": 1, "total": 2, "events": [raw["events"][4]]}
         at = client.get(f"{event_url}&limit=1&at_seconds={times[3]}").json()
-        assert at == {"offset": 3, "total": 6, "events": [raw["events"][3]]}
+        assert at == {"offset": 3, "total": 7, "events": [raw["events"][3]]}
         key_presses = client.get(f"{base}/metrics?include_key_presses=true").json()["streams"][0]
         assert key_presses["key_press_points"] == [[times[0], 1], [times[3], 1]]
+        response = client.get(f"{base}/metrics?include_input_events=true&input_window_seconds=5")
+        assert response.status_code == 200, response.text
+        [source] = response.json()["streams"]
+        [keys, clicks, releases, movement] = source["raw_input_channels"]
+        assert keys["points"] == key_presses["key_press_points"]
+        assert clicks["points"] == [[times[1], 1], [times[4], 1]]
+        assert releases["points"] == [[times[2], 1], [times[5], 1]]
+        assert movement["points"] == [[times[6], 5]]
+        assert source["channels"][1]["points"][0] == [0, 2]
         for query, width in [("", 2), ("?input_window_seconds=5", 5)]:
             response = client.get(f"{base}/metrics{query}")
             assert response.status_code == 200, response.text

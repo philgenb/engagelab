@@ -7,7 +7,7 @@ export type MetricChannel = {
 export type MetricStream = {
   uid: string; name: string; type: string; nominal_srate: number; channels: MetricChannel[];
   input_window_seconds?: number;
-  key_press_points?: MetricPoint[];
+  raw_input_channels?: MetricChannel[];
 };
 export type SessionMetrics = { duration_seconds: number; streams: MetricStream[]; markers: SessionMarker[] };
 export type TimelinePosition = { duration: number; time: number; seek: (seconds: number) => void };
@@ -50,18 +50,24 @@ export function phaseIntervals(markers: SessionMarker[], phase: string) {
   return intervals;
 }
 
-export function keyPressPlot(points: MetricPoint[], start: number, end: number) {
-  const y = (value: number) => 90 - value * 80;
+export function eventPlot(points: MetricPoint[], start: number, end: number) {
+  const first = pointIndex(points, start);
+  let max = 0;
+  for (let index = first; index < points.length && points[index][0] <= end; index++) {
+    max = Math.max(max, points[index][1] ?? 0);
+  }
+  max ||= 1;
+  const y = (value: number) => 90 - value / max * 80;
   let eventCount = 0;
   let path = "";
-  for (let index = pointIndex(points, start); index < points.length && points[index][0] <= end; index++) {
-    const [time, count] = points[index];
-    if (count === null) continue;
+  for (let index = first; index < points.length && points[index][0] <= end; index++) {
+    const [time, value] = points[index];
+    if (value === null) continue;
     const x = (time - start) / (end - start) * 1000;
-    path += `M${x.toFixed(2)} 90V${y(count)}`;
+    path += `M${x.toFixed(2)} 90V${y(value).toFixed(2)}`;
     eventCount++;
   }
-  return { path, min: 0, max: 1, peak: undefined, y, eventCount };
+  return { path, min: 0, max, peak: undefined, y, eventCount };
 }
 
 export function nearestReading(points: MetricPoint[], time: number, rate: number) {

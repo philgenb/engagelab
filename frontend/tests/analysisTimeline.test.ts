@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { formatTimelineTime, keyPressPlot, metricPlot, nearestReading, phaseIntervals, timelineWindow } from "../src/metricTimeline.ts";
+import { eventPlot, formatTimelineTime, metricPlot, nearestReading, phaseIntervals, timelineWindow } from "../src/metricTimeline.ts";
 import type { MetricPoint } from "../src/metricTimeline.ts";
 
 test("zoom follows the shared cursor and stays within the session", () => {
@@ -21,10 +21,17 @@ test("gaps break the chart and do not produce a value at the cursor", () => {
 
 test("key presses inside the viewport stay separate even within the same second", () => {
   const points: MetricPoint[] = [[1.25, 1], [1.75, 1], [2.25, 1]];
-  const plot = keyPressPlot(points, 1, 2);
+  const plot = eventPlot(points, 1, 2);
   assert.equal(plot.eventCount, 2);
-  assert.equal(plot.path, "M250.00 90V10M750.00 90V10");
-  assert.equal(keyPressPlot(points, 3, 4).eventCount, 0);
+  assert.equal(plot.path, "M250.00 90V10.00M750.00 90V10.00");
+  assert.equal(eventPlot(points, 3, 4).eventCount, 0);
+});
+
+test("pointer movements scale to the distance of each event in the viewport", () => {
+  const plot = eventPlot([[0.1, 100], [1.25, 2.5], [1.75, 5]], 1, 2);
+  assert.equal(plot.max, 5);
+  assert.equal(plot.eventCount, 2);
+  assert.equal(plot.path, "M250.00 90V50.00M750.00 90V10.00");
 });
 
 test("phase shading uses only paired start and end markers", () => {

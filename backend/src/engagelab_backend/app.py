@@ -295,11 +295,14 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
         session_id: UUID,
         input_window_seconds: Annotated[float | None, Query(ge=0.1, le=3600)] = None,
         include_key_presses: bool = False,
+        include_input_events: bool = False,
     ):
         """Return saved numeric channels on the shared session timeline."""
         saved, directory = saved_analysis_session(session_id)
         try:
-            return load_session_metrics(directory, saved, input_window_seconds, include_key_presses)
+            return load_session_metrics(
+                directory, saved, input_window_seconds, include_key_presses, include_input_events
+            )
         except FileNotFoundError as exc:
             raise HTTPException(404, "Recording data could not be found") from exc
         except (KeyError, TypeError, ValueError, OSError) as exc:

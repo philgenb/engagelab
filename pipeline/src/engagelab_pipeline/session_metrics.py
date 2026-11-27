@@ -146,11 +146,18 @@ def _input_totals(times, values, duration: float, window: float):
     return starts, totals
 
 
+def _event_points(times, values) -> list[list[float]]:
+    """Keep positive event values at their original session timestamps."""
+    events = (values > 0) & np.isfinite(values)
+    return np.column_stack((times[events], values[events])).tolist()
+
+
 def load_session_metrics(
     directory: Path,
     session: dict,
     input_window_seconds: float | None = None,
     include_key_presses: bool = False,
+    include_input_events: bool = False,
 ) -> dict:
     """Return plottable numeric samples from XDF or older JSON Lines sessions."""
     directory = directory.resolve()
@@ -218,10 +225,26 @@ def load_session_metrics(
         if input_events:
             input_details["input_window_seconds"] = window
             if include_key_presses:
-                presses = (values[:, 0] > 0) & np.isfinite(values[:, 0])
-                input_details["key_press_points"] = np.column_stack(
-                    (times[presses], values[presses, 0])
-                ).tolist()
+                input_details["key_press_points"] = _event_points(times, values[:, 0])
+            if include_input_events:
+                input_details["raw_input_channels"] = [
+                    {
+                        "index": index,
+                        "label": label,
+                        "unit": unit,
+                        "points": _event_points(times, series),
+                        "event_plot": True,
+                    }
+                    for index, (label, unit, series) in enumerate(
+                        (
+                            ("Raw key presses", "count", values[:, 0]),
+                            ("Raw mouse clicks", "count", values[:, 1]),
+                            ("Raw mouse releases", "count", values[:, 4] == -1),
+                            ("Raw pointer movement", "px", values[:, 2]),
+                        ),
+                        start=len(CHANNELS),
+                    )
+                ]
             times, values = _input_totals(times, values, duration, window)
             rate = 1 / window
         channels = []
