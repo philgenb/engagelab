@@ -6,11 +6,15 @@ import type { Session, SessionMarker } from "./types";
 const labels = [
   ["baseline_start", "Start baseline"], ["baseline_end", "End baseline"],
   ["game_start", "Start game"], ["game_end", "End game"],
-  ["questionnaire_start", "Start questionnaire"], ["questionnaire_end", "End questionnaire"],
 ];
 
+const historicalLabels: Record<string, string> = {
+  questionnaire_start: "Start questionnaire",
+  questionnaire_end: "End questionnaire",
+};
+
 export function markerLabel(label: string) {
-  return labels.find(([value]) => value === label)?.[1] ?? label;
+  return labels.find(([value]) => value === label)?.[1] ?? historicalLabels[label] ?? label;
 }
 
 export function ExperimentMarkers({ session, elapsed, busy }: {

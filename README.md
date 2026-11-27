@@ -153,7 +153,7 @@ recordings retain their original charts and resolution.
 
 **Source templates** can also start and configure webcam and screen publishers for a session.
 **Discover streams** remains available for external publishers. The setup accepts a participant
-ID, game ID and game URL. The live monitor can add baseline, game and questionnaire markers
+ID, game ID and game URL. The live monitor can add baseline and game markers
 to the XDF recording. Select a marker in **Analysis** to jump to its time.
 
 ## Synchronized playback

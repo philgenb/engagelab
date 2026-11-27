@@ -12,16 +12,8 @@ import numpy as np
 import pyxdf
 
 ROOT = Path(__file__).resolve().parents[3]
-PHASE_MARKERS = frozenset(
-    {
-        "baseline_start",
-        "baseline_end",
-        "game_start",
-        "game_end",
-        "questionnaire_start",
-        "questionnaire_end",
-    }
-)
+ACTIVE_PHASE_MARKERS = frozenset({"baseline_start", "baseline_end", "game_start", "game_end"})
+PHASE_MARKERS = ACTIVE_PHASE_MARKERS | {"questionnaire_start", "questionnaire_end"}
 
 
 class XDFUnavailable(RuntimeError):

@@ -74,6 +74,8 @@ def test_template_records_raw_clicks_and_markers_and_rebins_them(tmp_path, monke
         assert started["game_id"] == "test-game"
         assert started["game_url"] == "https://example.org/game"
         assert client.post(f"{base}/markers", json={"label": "baseline_start"}).status_code == 200
+        for label in ("questionnaire_start", "questionnaire_end"):
+            assert client.post(f"{base}/markers", json={"label": label}).status_code == 422
         callbacks["on_click"](0, 0, "left", True, False)
         callbacks["on_click"](0, 0, "left", False, False)
         time.sleep(0.16)

@@ -12,7 +12,7 @@ from .lsl import describe, load_lsl
 from .sources.managed import Publisher, managed_publisher
 from .sources.video_control import VideoCaptureError, VideoClient
 from .storage import SessionStore, utc_now
-from .xdf import PHASE_MARKERS, LabRecorder, XDFUnavailable, load_recording, session_samples
+from .xdf import ACTIVE_PHASE_MARKERS, LabRecorder, XDFUnavailable, load_recording, session_samples
 
 
 class RecordingConflict(RuntimeError):
@@ -432,7 +432,7 @@ class Recorder:
 
     def mark(self, session_id: str, label: str) -> dict:
         """Publish an experimenter marker on the session's recorded LSL outlet."""
-        if label not in PHASE_MARKERS:
+        if label not in ACTIVE_PHASE_MARKERS:
             raise ValueError("Unknown session marker")
         with self._lock:
             if (
