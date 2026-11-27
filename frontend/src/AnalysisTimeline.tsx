@@ -4,7 +4,6 @@ import { ChevronLeft, ChevronRight, LoaderCircle, TriangleAlert } from "lucide-r
 import { request } from "./api";
 import { EmptyState } from "./components";
 import { markerLabel } from "./ExperimentMarkers";
-import { RawInputEvents } from "./RawInputEvents";
 import { formatTimelineTime, keyPressPlot, metricPlot, nearestReading, phaseIntervals, timelineWindow } from "./metricTimeline";
 import type { MetricChannel, MetricStream, SessionMetrics, TimelinePosition } from "./metricTimeline";
 import type { SessionMarker } from "./types";
@@ -260,7 +259,5 @@ export function AnalysisTimeline({ sessionId, position }: { sessionId: string; p
     </form>}
     {metrics.duration_seconds > 0 &&
       <Timeline streams={visibleStreams} markers={metrics.markers} {...position} duration={metrics.duration_seconds} />}
-    {showRawInput && !!inputStreams.length &&
-      <RawInputEvents sessionId={sessionId} streams={inputStreams} position={position} />}
   </div>;
 }

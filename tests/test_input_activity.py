@@ -95,6 +95,9 @@ def test_template_records_raw_clicks_and_markers_and_rebins_them(tmp_path, monke
         assert values[:, 3].tolist() == [0, 1, 1, 0, 2, 2]
         assert times[3] > times[0]
         assert len(times) == result["streams"][0]["sample_count"]
+        sources = client.get(f"{base}/input-events/streams")
+        assert sources.status_code == 200, sources.text
+        assert sources.json() == [{"uid": stream["uid"], "name": "Input Activity"}]
         event_url = f"{base}/input-events?stream_uid={stream['uid']}"
         response = client.get(event_url)
         assert response.status_code == 200, response.text

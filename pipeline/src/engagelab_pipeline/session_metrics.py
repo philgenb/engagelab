@@ -63,6 +63,18 @@ def _is_input_events(stream: dict) -> bool:
     return isinstance(description, dict) and description.get("schema") == [INPUT_EVENT_SCHEMA]
 
 
+def load_raw_input_streams(directory: Path, session: dict) -> list[dict]:
+    """List the saved streams that contain raw input events."""
+    if session.get("recording_format") != "xdf":
+        return []
+    recorded, _, _ = load_recording(directory, session)
+    return [
+        {"uid": stream["uid"], "name": stream["name"]}
+        for stream in session["streams"]
+        if _is_input_events(recorded[stream["uid"]])
+    ]
+
+
 def load_raw_input_events(
     directory: Path,
     session: dict,

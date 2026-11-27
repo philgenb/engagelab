@@ -14,6 +14,7 @@ import {
   SessionsTable, StatusBadge, StreamIcon,
 } from "./components";
 import type { Session } from "./types";
+import { RawInputEvents } from "./RawInputEvents";
 import { SourceTemplates } from "./SourceTemplates";
 import { useRecorder } from "./useRecorder";
 import { SessionVideos } from "./VideoPanels";
@@ -38,8 +39,7 @@ export function App() {
   const recorder = useRecorder();
   const [route, setRoute] = useState(readRoute);
   const heading = useRef<HTMLElement>(null);
-  const view = route.split("/")[0];
-  const detailId = route.split("/")[1];
+  const [view, detailId, detailTab] = route.split("/");
   useEffect(() => {
     const change = () => { setRoute(readRoute()); window.scrollTo(0, 0); };
     window.addEventListener("hashchange", change);
@@ -80,7 +80,7 @@ export function App() {
         {view === "recording" && <Recording recorder={recorder} />}
         {view === "library" && <Library recorder={recorder} sessions={sessions} open={open} />}
         {view === "session" && detailId && <SessionDetails key={detailId} id={detailId} live={recorder.recording}
-          analysis={route.split("/")[2] === "analysis"} />}
+          tab={detailTab} />}
         {view === "session" && !detailId && <EmptyState title="Choose a session" description="Open a recording from the session library to inspect its metadata." action={<button className="button button-primary" onClick={() => navigate("library")}>Open session library</button>} />}
       </main>
     </div>
@@ -335,7 +335,7 @@ function Library({ recorder, sessions, open }: {
   </>;
 }
 
-function SessionDetails({ id, live, analysis }: { id: string; live: Session | null; analysis: boolean }) {
+function SessionDetails({ id, live, tab }: { id: string; live: Session | null; tab?: string }) {
   const [loaded, setLoaded] = useState<Session | null>(null);
   const [error, setError] = useState("");
   useEffect(() => {
@@ -356,7 +356,9 @@ function SessionDetails({ id, live, analysis }: { id: string; live: Session | nu
   }
   const samples = session.streams.reduce((sum, stream) => sum + (stream.sample_count || 0), 0);
   const sessionRoute = `#session/${encodeURIComponent(id)}`;
-  const showAnalysis = analysis && session.status !== "recording";
+  const showAnalysis = tab === "analysis" && session.status !== "recording";
+  const showRawEvents = tab === "raw-events" && session.status !== "recording";
+  const showOverview = !showAnalysis && !showRawEvents;
   return <>
     <button className="text-button back-link" onClick={() => navigate("library")}>← Session library</button>
     <PageHeading title={session.name} description={`${session.game || "No game specified"} · ${formatDate(session.created_at)} · ${formatDuration(session.duration_seconds)} recorded`}
@@ -364,21 +366,23 @@ function SessionDetails({ id, live, analysis }: { id: string; live: Session | nu
         {session.recording_format === "xdf" && session.status !== "recording" && <a className="button button-secondary" href={`/api/sessions/${encodeURIComponent(session.id)}/xdf`} download><ArrowDownToLine size={15} />Download XDF</a>}
         <button className="button button-secondary" onClick={() => downloadMetadata(session)}><ArrowDownToLine size={15} />Download metadata</button></>} />
     {session.status !== "recording" && <nav className="session-tabs" aria-label="Session views">
-      <a href={sessionRoute} aria-current={!showAnalysis ? "page" : undefined}>Overview</a>
+      <a href={sessionRoute} aria-current={showOverview ? "page" : undefined}>Overview</a>
       <a href={`${sessionRoute}/analysis`} aria-current={showAnalysis ? "page" : undefined}>Analysis</a>
+      <a href={`${sessionRoute}/raw-events`} aria-current={showRawEvents ? "page" : undefined}>Raw events</a>
     </nav>}
-    {!showAnalysis && (session.participant_id || session.game_id || session.game_url) &&
+    {showOverview && (session.participant_id || session.game_id || session.game_url) &&
       <section className="panel session-study-info"><dl className="definition-list">
         {session.participant_id && <div><dt>Participant ID</dt><dd>{session.participant_id}</dd></div>}
         {session.game_id && <div><dt>Game ID</dt><dd>{session.game_id}</dd></div>}
         {session.game_url && <div><dt>Game URL</dt><dd>{session.game_url}</dd></div>}
       </dl></section>}
-    {!showAnalysis && <div className="recording-metrics detail-metrics"><Metric label="Duration" value={formatDuration(session.duration_seconds)} note="Total recording time" />
+    {showOverview && <div className="recording-metrics detail-metrics"><Metric label="Duration" value={formatDuration(session.duration_seconds)} note="Total recording time" />
       <Metric label="Recorded sources" value={String(session.streams.length)} note="With individual stream metadata" />
       <Metric label="Saved samples" value={samples.toLocaleString()} note="Across all recorded sources" /></div>}
     <div className="panel-stack session-videos"><SessionVideos session={session}
-      renderTimeline={showAnalysis ? (position) => <AnalysisTimeline sessionId={session.id} position={position} /> : undefined} /></div>
-    {!showAnalysis && <section className="panel"><div className="panel-heading"><h2>Recorded data sources</h2><Badge tone={session.status === "completed" ? "positive" : "neutral"}>{session.status === "completed" ? "Saved locally" : session.status}</Badge></div>
+      renderTimeline={showAnalysis ? (position) => <AnalysisTimeline sessionId={session.id} position={position} />
+        : showRawEvents ? (position) => <RawInputEvents sessionId={session.id} position={position} /> : undefined} /></div>
+    {showOverview && <section className="panel"><div className="panel-heading"><h2>Recorded data sources</h2><Badge tone={session.status === "completed" ? "positive" : "neutral"}>{session.status === "completed" ? "Saved locally" : session.status}</Badge></div>
       {session.streams.length ? <div className="detail-source-grid">{session.streams.map((stream) => <section className="detail-source" key={stream.uid}>
         <div className="detail-source-title"><span className="source-icon"><StreamIcon stream={stream} /></span><div><h3>{stream.name}</h3><span>{stream.type}</span></div></div>
         <dl className="definition-list"><div><dt>Samples saved</dt><dd className="mono">{(stream.sample_count || 0).toLocaleString()}</dd></div><div><dt>Channels</dt><dd>{stream.channel_count}</dd></div><div><dt>Nominal rate</dt><dd>{stream.nominal_srate ? `${stream.nominal_srate} Hz` : "Irregular"}</dd></div><div><dt>Status</dt><dd>{stream.status || session.status}</dd></div></dl>

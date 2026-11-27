@@ -11,6 +11,7 @@ from engagelab_pipeline.recorder import Recorder, RecordingConflict
 from engagelab_pipeline.session_metrics import (
     InputEventKind,
     load_raw_input_events,
+    load_raw_input_streams,
     load_session_metrics,
 )
 from engagelab_pipeline.sources.input_activity import InputCaptureError, run_input_activity
@@ -303,6 +304,17 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
             raise HTTPException(404, "Recording data could not be found") from exc
         except (KeyError, TypeError, ValueError, OSError) as exc:
             raise HTTPException(422, "Could not read the recorded metrics") from exc
+
+    @app.get("/api/sessions/{session_id}/input-events/streams")
+    def input_event_streams(session_id: UUID):
+        """List recorded sources with raw input events."""
+        saved, directory = saved_analysis_session(session_id)
+        try:
+            return load_raw_input_streams(directory, saved)
+        except FileNotFoundError as exc:
+            raise HTTPException(404, str(exc)) from exc
+        except (KeyError, TypeError, ValueError, OSError) as exc:
+            raise HTTPException(422, "Could not read the recorded input streams") from exc
 
     @app.get("/api/sessions/{session_id}/input-events")
     def input_events(

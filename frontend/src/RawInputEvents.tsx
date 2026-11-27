@@ -1,14 +1,17 @@
 import { useEffect, useState } from "react";
 import { ChevronLeft, ChevronRight, Crosshair, LoaderCircle } from "lucide-react";
 import { request } from "./api";
+import { EmptyState } from "./components";
 import { formatTimelineTime } from "./metricTimeline";
-import type { MetricStream, TimelinePosition } from "./metricTimeline";
+import type { TimelinePosition } from "./metricTimeline";
+import type { Stream } from "./types";
 
 type InputEvent = {
   seconds: number;
   values: [keyPresses: number, clicks: number, distance: number, button: number, state: number];
 };
 type EventPage = { offset: number; total: number; events: InputEvent[] };
+type InputStream = Pick<Stream, "uid" | "name">;
 
 const pageSize = 25;
 const buttonNames: Record<number, string> = { 1: "Left", 2: "Right", 3: "Middle", 4: "X1", 5: "X2" };
@@ -23,8 +26,35 @@ function eventLabel(event: InputEvent) {
   return "Input event";
 }
 
-export function RawInputEvents({ sessionId, streams, position }: {
-  sessionId: string; streams: MetricStream[]; position: TimelinePosition;
+export function RawInputEvents({ sessionId, position }: {
+  sessionId: string; position: TimelinePosition;
+}) {
+  const [streams, setStreams] = useState<InputStream[] | null>(null);
+  const [error, setError] = useState("");
+  const [attempt, setAttempt] = useState(0);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    setError("");
+    void request<InputStream[]>(`/sessions/${encodeURIComponent(sessionId)}/input-events/streams`,
+      { signal: controller.signal })
+      .then((data) => { if (!controller.signal.aborted) setStreams(data); })
+      .catch((failure: unknown) => {
+        if (!controller.signal.aborted) setError(failure instanceof Error ? failure.message : "Could not load input sources.");
+      });
+    return () => controller.abort();
+  }, [sessionId, attempt]);
+
+  if (error) return <div className="alert analysis-status" role="alert">
+    <span>{error}</span><button className="text-button" type="button" onClick={() => setAttempt((value) => value + 1)}>Retry</button>
+  </div>;
+  if (!streams) return <div className="loading-state" role="status"><LoaderCircle className="spin" />Loading input sources…</div>;
+  if (!streams.length) return <EmptyState title="No raw input events" description="This session has no raw Input Activity stream." />;
+  return <InputEventTable sessionId={sessionId} streams={streams} position={position} />;
+}
+
+function InputEventTable({ sessionId, streams, position }: {
+  sessionId: string; streams: InputStream[]; position: TimelinePosition;
 }) {
   const [query, setQuery] = useState({ uid: streams[0].uid, kind: "all", offset: 0, at: null as number | null });
   const [page, setPage] = useState<EventPage | null>(null);
@@ -50,6 +80,7 @@ export function RawInputEvents({ sessionId, streams, position }: {
 
   const paginate = (offset: number) => setQuery({ ...query, offset, at: null });
   return <section className="raw-input analysis-options" aria-label="Raw input events">
+    <h2>Raw input events</h2>
     <div className="raw-input-toolbar">
       {streams.length > 1 && <select aria-label="Input stream" value={query.uid}
         onChange={(event) => setQuery({ ...query, uid: event.target.value, offset: 0, at: null })}>
