@@ -91,6 +91,17 @@ def test_template_records_raw_clicks_and_markers_and_rebins_them(tmp_path, monke
         assert values[:, 3].tolist() == [1, 1, 2, 2]
         assert times[2] > times[0]
         assert len(times) == result["streams"][0]["sample_count"]
+        event_url = f"{base}/input-events?stream_uid={stream['uid']}"
+        response = client.get(event_url)
+        assert response.status_code == 200, response.text
+        raw = response.json()
+        assert raw["total"] == 4
+        assert [event["values"] for event in raw["events"]] == values.tolist()
+        assert [event["seconds"] for event in raw["events"]] == times.tolist()
+        clicks = client.get(f"{event_url}&kind=clicks&limit=1&offset=1").json()
+        assert clicks == {"offset": 1, "total": 2, "events": [raw["events"][2]]}
+        at = client.get(f"{event_url}&limit=1&at_seconds={times[2]}").json()
+        assert at == {"offset": 2, "total": 4, "events": [raw["events"][2]]}
         for query, width in [("", 2), ("?input_window_seconds=5", 5)]:
             response = client.get(f"{base}/metrics{query}")
             assert response.status_code == 200, response.text

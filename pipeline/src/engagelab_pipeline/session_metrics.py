@@ -1,6 +1,7 @@
 """Extract numeric channels on the same session timeline as recorded video."""
 
 from pathlib import Path
+from typing import Literal
 from xml.etree import ElementTree
 
 import numpy as np
@@ -10,6 +11,7 @@ from .storage import legacy_samples
 from .xdf import PHASE_MARKERS, info_value, load_recording, session_samples
 
 MAX_POINTS = 2400
+InputEventKind = Literal["all", "clicks", "mouse_buttons", "key_presses", "mouse_moves"]
 
 
 def _plot_points(times, values, rate: float) -> list[list[float | None]]:
@@ -53,6 +55,55 @@ def _xdf_channels(stream: dict) -> list[tuple[str, str]]:
         for channel in channels.get("channel", [])
         if isinstance(channel, dict)
     ]
+
+
+def _is_input_events(stream: dict) -> bool:
+    """Identify recorded Input Activity events by the XDF stream schema."""
+    description = (stream["info"].get("desc") or [None])[0]
+    return isinstance(description, dict) and description.get("schema") == [INPUT_EVENT_SCHEMA]
+
+
+def load_raw_input_events(
+    directory: Path,
+    session: dict,
+    uid: str,
+    kind: InputEventKind,
+    offset: int,
+    limit: int,
+    at_seconds: float | None = None,
+) -> dict:
+    """Page through original input samples with clock-corrected session times."""
+    if session.get("recording_format") != "xdf":
+        raise FileNotFoundError("No raw input events are available for this session")
+    if not any(stream["uid"] == uid for stream in session["streams"]):
+        raise FileNotFoundError("Input stream not found in this session")
+    recorded, start, stop = load_recording(directory, session)
+    stream = recorded[uid]
+    if not _is_input_events(stream):
+        raise FileNotFoundError("This stream does not contain raw input events")
+    values, times = session_samples(stream, start, stop)
+    if not len(times):
+        return {"offset": 0, "total": 0, "events": []}
+    if not isinstance(values, np.ndarray) or values.shape != (len(times), len(CHANNELS)):
+        raise ValueError("Invalid raw input event dimensions")
+    if kind != "all":
+        channel = {"clicks": 1, "mouse_buttons": 4, "key_presses": 0, "mouse_moves": 2}[kind]
+        selected = values[:, channel] != 0
+        values, times = values[selected], times[selected]
+    if not len(times):
+        return {"offset": 0, "total": 0, "events": []}
+    order = np.argsort(times, kind="stable")
+    if at_seconds is not None:
+        position = np.searchsorted(times[order], at_seconds, side="left")
+        offset = min(position, len(times) - 1) // limit * limit
+    page = order[offset : offset + limit]
+    if not np.all(np.isfinite(values[page])):
+        raise ValueError("Non-finite raw input values")
+    return {
+        "offset": int(offset),
+        "total": len(times),
+        "events": [{"seconds": float(times[row]), "values": values[row].tolist()} for row in page],
+    }
 
 
 def _legacy_channels(directory: Path, index: int) -> list[tuple[str, str]]:
@@ -125,8 +176,7 @@ def load_session_metrics(
         input_events = False
         if xdf:
             data = recorded[stream["uid"]]
-            desc = (data["info"].get("desc") or [None])[0]
-            input_events = isinstance(desc, dict) and desc.get("schema") == [INPUT_EVENT_SCHEMA]
+            input_events = _is_input_events(data)
             values, times = session_samples(data, start, stop)
             if isinstance(values, list):
                 continue

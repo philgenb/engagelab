@@ -8,7 +8,11 @@ from uuid import UUID
 
 from engagelab_pipeline.lsl import LSLUnavailable, discover
 from engagelab_pipeline.recorder import Recorder, RecordingConflict
-from engagelab_pipeline.session_metrics import load_session_metrics
+from engagelab_pipeline.session_metrics import (
+    InputEventKind,
+    load_raw_input_events,
+    load_session_metrics,
+)
 from engagelab_pipeline.sources.input_activity import InputCaptureError, run_input_activity
 from engagelab_pipeline.sources.managed import Publisher
 from engagelab_pipeline.sources.screen import ScreenConfig, run_screen
@@ -272,12 +276,8 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
             path, media_type="application/octet-stream", filename=f"{session_id}.xdf"
         )
 
-    @app.get("/api/sessions/{session_id}/metrics")
-    def session_metrics(
-        session_id: UUID,
-        input_window_seconds: Annotated[float | None, Query(ge=0.1, le=3600)] = None,
-    ):
-        """Return saved numeric channels on the shared session timeline."""
+    def saved_analysis_session(session_id: UUID):
+        """Resolve a stopped session and its recording directory."""
         try:
             saved = store.get(str(session_id))
         except FileNotFoundError as exc:
@@ -287,12 +287,41 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
         directory = store.directory(str(session_id))
         if directory.resolve().parent != store.root.resolve():
             raise HTTPException(404, "Session not found")
+        return saved, directory
+
+    @app.get("/api/sessions/{session_id}/metrics")
+    def session_metrics(
+        session_id: UUID,
+        input_window_seconds: Annotated[float | None, Query(ge=0.1, le=3600)] = None,
+    ):
+        """Return saved numeric channels on the shared session timeline."""
+        saved, directory = saved_analysis_session(session_id)
         try:
             return load_session_metrics(directory, saved, input_window_seconds)
         except FileNotFoundError as exc:
             raise HTTPException(404, "Recording data could not be found") from exc
         except (KeyError, TypeError, ValueError, OSError) as exc:
             raise HTTPException(422, "Could not read the recorded metrics") from exc
+
+    @app.get("/api/sessions/{session_id}/input-events")
+    def input_events(
+        session_id: UUID,
+        stream_uid: Annotated[str, Query(min_length=1, max_length=128)],
+        kind: InputEventKind = "all",
+        offset: Annotated[int, Query(ge=0)] = 0,
+        limit: Annotated[int, Query(ge=1, le=250)] = 50,
+        at_seconds: Annotated[float | None, Query(ge=0, allow_inf_nan=False)] = None,
+    ):
+        """Return timestamped input events without applying aggregation."""
+        saved, directory = saved_analysis_session(session_id)
+        try:
+            return load_raw_input_events(
+                directory, saved, stream_uid, kind, offset, limit, at_seconds
+            )
+        except FileNotFoundError as exc:
+            raise HTTPException(404, str(exc)) from exc
+        except (KeyError, TypeError, ValueError, OSError) as exc:
+            raise HTTPException(422, "Could not read the recorded input events") from exc
 
     @app.get("/api/sessions/{session_id}/streams/{stream_index}/video")
     def video(session_id: UUID, stream_index: int, download: bool = False):
