@@ -117,9 +117,10 @@ export function SourceTemplates({ templates, change, disabled }: {
           <div className="template-card-top">
             <span className="source-icon"><Icon aria-hidden="true" /></span>
             <label className="template-toggle">
-              <input type="checkbox" checked={settings.enabled} aria-label={`Include ${title}`}
+              <input type="checkbox" role="switch" checked={settings.enabled} aria-label={`Include ${title}`}
                 onChange={(event) => change({ ...templates, [source]: { ...settings, enabled: event.target.checked } })} />
-              Include
+              <span>Include</span>
+              <span className="template-toggle-track" aria-hidden="true" />
             </label>
           </div>
           <div>

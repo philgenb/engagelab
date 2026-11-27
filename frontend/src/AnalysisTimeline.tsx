@@ -4,6 +4,7 @@ import { ChevronLeft, ChevronRight, LoaderCircle, TriangleAlert } from "lucide-r
 import { request } from "./api";
 import { EmptyState } from "./components";
 import { markerLabel } from "./ExperimentMarkers";
+import { RawInputEvents } from "./RawInputEvents";
 import { formatTimelineTime, metricPlot, nearestReading, timelineWindow } from "./metricTimeline";
 import type { MetricChannel, MetricStream, SessionMetrics, TimelinePosition } from "./metricTimeline";
 
@@ -144,6 +145,7 @@ export function AnalysisTimeline({ sessionId, position }: { sessionId: string; p
   const [error, setError] = useState("");
   const [attempt, setAttempt] = useState(0);
   const [windowSeconds, setWindowSeconds] = useState<number>();
+  const [showRawInput, setShowRawInput] = useState(false);
   useEffect(() => {
     const controller = new AbortController();
     setError("");
@@ -158,7 +160,11 @@ export function AnalysisTimeline({ sessionId, position }: { sessionId: string; p
   if (error) return <div className="alert analysis-status" role="alert"><TriangleAlert size={16} />
     <span>{error}</span><button className="text-button" onClick={() => setAttempt((value) => value + 1)}>Retry metrics</button></div>;
   if (!metrics) return <div className="analysis-status loading-state" role="status"><LoaderCircle className="spin" />Loading recorded metrics…</div>;
-  const savedWindow = metrics.streams.find((stream) => stream.input_window_seconds !== undefined)?.input_window_seconds;
+  const inputStreams = metrics.streams.filter((stream) => stream.input_window_seconds !== undefined);
+  const savedWindow = inputStreams[0]?.input_window_seconds;
+  const visibleStreams = showRawInput
+    ? metrics.streams.filter((stream) => stream.input_window_seconds === undefined)
+    : metrics.streams;
   if (!metrics.streams.length && !metrics.markers.length) return <EmptyState title="No recorded metrics"
     description="Record a source with numeric measurements, such as Input Activity, to see it here." />;
   return <div className="analysis-data">
@@ -171,7 +177,18 @@ export function AnalysisTimeline({ sessionId, position }: { sessionId: string; p
         </button>)}
       </div>
     </section>}
-    {savedWindow !== undefined && <form className="analysis-options input-window" onSubmit={(event) => {
+    {!!inputStreams.length && <div className="analysis-options input-display">
+      <h2>Input Activity</h2>
+      <div className="input-display-options" role="group" aria-label="Input Activity display">
+        <button type="button" className="button button-small" aria-pressed={!showRawInput}
+          onClick={() => setShowRawInput(false)}>Window totals</button>
+        <button type="button" className="button button-small" aria-pressed={showRawInput}
+          onClick={() => setShowRawInput(true)}>Raw events</button>
+      </div>
+    </div>}
+    {showRawInput && !!inputStreams.length &&
+      <RawInputEvents sessionId={sessionId} streams={inputStreams} position={position} />}
+    {!showRawInput && savedWindow !== undefined && <form className="analysis-options input-window" onSubmit={(event) => {
       event.preventDefault();
       setWindowSeconds(Number(new FormData(event.currentTarget).get("input-window")));
     }}>
@@ -181,7 +198,7 @@ export function AnalysisTimeline({ sessionId, position }: { sessionId: string; p
       </label>
       <button type="submit" className="button button-secondary button-small">Apply</button>
     </form>}
-    {!!metrics.streams.length && metrics.duration_seconds > 0 &&
-      <Timeline streams={metrics.streams} {...position} duration={metrics.duration_seconds} />}
+    {!!visibleStreams.length && metrics.duration_seconds > 0 &&
+      <Timeline streams={visibleStreams} {...position} duration={metrics.duration_seconds} />}
   </div>;
 }

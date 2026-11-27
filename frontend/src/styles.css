@@ -453,7 +453,23 @@ input[type="checkbox"] { accent-color: var(--accent); width: 17px; height: 17px;
 .template-card-top { display: flex; gap: 6px; align-items: center; justify-content: space-between; }
 .source-template h3 { font-size: 13px; font-weight: 600; }
 .source-template p { margin-top: 4px; font-size: 11px; color: var(--subtle); }
-.template-toggle { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 11px; cursor: pointer; }
+.template-toggle { position: relative; display: inline-flex; align-items: center; gap: 6px; min-height: 28px; color: var(--muted); font-size: 11px; cursor: pointer; }
+.template-toggle input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+.template-toggle-track { flex: none; display: flex; align-items: center; width: 31px; height: 17px; padding: 2px; border: 1px solid var(--subtle); border-radius: 999px; background: var(--raised); transition: background-color 150ms, border-color 150ms; }
+.template-toggle-track::after { content: ""; width: 11px; height: 11px; border-radius: 50%; background: var(--muted); transition: transform 150ms, background-color 150ms; }
+.template-toggle:hover .template-toggle-track { border-color: var(--text); }
+.template-toggle input:checked ~ .template-toggle-track { border-color: var(--accent); background: var(--accent-dim); }
+.template-toggle input:checked ~ .template-toggle-track::after { transform: translateX(14px); background: var(--accent); }
+.template-toggle input:focus-visible ~ .template-toggle-track { outline: 2px solid var(--accent); outline-offset: 3px; }
+.template-toggle input:disabled ~ span { opacity: .55; }
+.source-templates:disabled .template-toggle { cursor: not-allowed; }
+@media (forced-colors: active) {
+  .template-toggle-track { forced-color-adjust: none; border-color: ButtonText; background: Canvas; }
+  .template-toggle-track::after { background: ButtonText; }
+  .template-toggle input:checked ~ .template-toggle-track { border-color: Highlight; background: Highlight; }
+  .template-toggle input:checked ~ .template-toggle-track::after { background: HighlightText; }
+  .template-toggle input:focus-visible ~ .template-toggle-track { outline-color: Highlight; }
+}
 .template-configure { width: 100%; margin-top: auto; }
 .template-dialog { width: min(480px, calc(100vw - 32px)); }
 .template-dialog-heading { display: flex; align-items: center; gap: 12px; margin-bottom: 24px; padding-right: 30px; }
@@ -470,6 +486,19 @@ input[type="checkbox"] { accent-color: var(--accent); width: 17px; height: 17px;
 .input-window { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .input-window label { display: flex; gap: 6px; align-items: center; font-size: 12px; color: var(--muted); }
 .input-window input { width: 80px; min-height: 32px; }
+.input-display { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; }
+.input-display h2 { margin: 0; }
+.input-display-options { display: inline-flex; gap: 4px; padding: 3px; background: var(--bg); border: 1px solid var(--border); border-radius: 8px; }
+.input-display-options .button { min-height: 28px; border-color: transparent; background: transparent; color: var(--muted); }
+.input-display-options .button[aria-pressed="true"] { background: var(--accent-dim); color: var(--accent); }
+.raw-input-toolbar { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
+.raw-input-toolbar select { padding: 6px 8px; font-size: 11px; }
+.raw-input-table { width: 100%; border-collapse: collapse; font-size: 11px; }
+.raw-input-table th, .raw-input-table td { padding: 4px 8px; text-align: left; white-space: nowrap; border-bottom: 1px solid var(--border); }
+.raw-input-table th { color: var(--muted); font-weight: 500; }
+.raw-input-table tbody tr:hover { background: var(--raised); }
+.raw-input-pagination { display: flex; align-items: center; justify-content: flex-end; gap: 6px; margin-top: 8px; color: var(--muted); font-size: 11px; }
+.raw-input-pagination .icon-button { width: 30px; height: 30px; }
 
 @media (min-width: 1050px) {
   .analysis-with-video { grid-template-columns: minmax(0, 1.08fr) minmax(0, 1fr); }
