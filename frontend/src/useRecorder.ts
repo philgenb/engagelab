@@ -12,11 +12,12 @@ export function useRecorder() {
   const [participantId, setParticipantId] = useState("");
   const [gameId, setGameId] = useState("");
   const [gameUrl, setGameUrl] = useState("");
-  const [inputWindow, setInputWindow] = useState(1);
   const [templates, setTemplates] = useState<SourceTemplates>({
-    input_activity: false, screen: null, webcam: null,
+    input_activity: { enabled: false, windowSeconds: 1 },
+    screen: { enabled: false, settings: { monitor: 1, fps: 30, max_width: 1280, crf: 23 } },
+    webcam: { enabled: false, settings: { device: 0, fps: 30, width: 1280, height: 720, crf: 23 } },
   });
-  const templateCount = Number(templates.input_activity) + Number(!!templates.screen) + Number(!!templates.webcam);
+  const templateCount = Object.values(templates).filter(({ enabled }) => enabled).length;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [connectionError, setConnectionError] = useState("");
@@ -118,11 +119,16 @@ export function useRecorder() {
       const session = await request<Session>("/sessions", {
         method: "POST", body: JSON.stringify({
           name, game, participant_id: participantId, game_id: gameId,
-          game_url: gameUrl.trim() || null, input_window_seconds: inputWindow,
+          game_url: gameUrl.trim() || null, input_window_seconds: templates.input_activity.windowSeconds,
         }),
       });
       const started = await request<Session>(`/sessions/${session.id}/start`, {
-        method: "POST", body: JSON.stringify({ stream_uids: selected, ...templates }),
+        method: "POST", body: JSON.stringify({
+          stream_uids: selected,
+          input_activity: templates.input_activity.enabled,
+          screen: templates.screen.enabled ? templates.screen.settings : null,
+          webcam: templates.webcam.enabled ? templates.webcam.settings : null,
+        }),
       });
       setRecording(started);
       setConnection("online");
@@ -170,7 +176,7 @@ export function useRecorder() {
   return {
     sessions, streams, selected, setSelected, recording, name, setName, game, setGame,
     participantId, setParticipantId, gameId, setGameId, gameUrl, setGameUrl,
-    templates, setTemplates, templateCount, inputWindow, setInputWindow,
+    templates, setTemplates, templateCount,
     busy, error, connectionError, connection, active, refreshStreams, start, stop, refresh, deleteSession,
   };
 }

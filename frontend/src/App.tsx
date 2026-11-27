@@ -164,8 +164,8 @@ function Readiness({ label, value, ready }: { label: string; value: string; read
 function Setup({ recorder }: { recorder: RecorderState }) {
   const { active, busy } = recorder;
   const sourceCount = recorder.selected.length + recorder.templateCount;
-  const channelCount = Number(recorder.templates.input_activity) * 5
-    + Number(!!recorder.templates.screen) + Number(!!recorder.templates.webcam)
+  const channelCount = Number(recorder.templates.input_activity.enabled) * 5
+    + Number(recorder.templates.screen.enabled) + Number(recorder.templates.webcam.enabled)
     + recorder.streams.filter((stream) => recorder.selected.includes(stream.uid))
       .reduce((sum, stream) => sum + stream.channel_count, 0);
   return <>
@@ -187,8 +187,7 @@ function Setup({ recorder }: { recorder: RecorderState }) {
               onChange={(event) => recorder.setGameUrl(event.target.value)} placeholder="https://…" /></label>
           </div>
         </section>
-          <SourceTemplates templates={recorder.templates} change={recorder.setTemplates}
-            inputWindow={recorder.inputWindow} setInputWindow={recorder.setInputWindow} disabled={active || busy} />
+          <SourceTemplates templates={recorder.templates} change={recorder.setTemplates} disabled={active || busy} />
           <section className="panel source-panel"><div className="panel-heading"><div><h2>Data sources</h2><p>Select the LSL streams to include in this recording.</p></div>
             <button className="button button-secondary" type="button" disabled={busy || active} onClick={() => void recorder.refreshStreams()}>
               <RefreshCw size={15} className={busy ? "spin" : ""} />{busy ? "Discovering…" : "Discover streams"}</button></div>

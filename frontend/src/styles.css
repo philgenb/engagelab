@@ -446,12 +446,22 @@ input[type="checkbox"] { accent-color: var(--accent); width: 17px; height: 17px;
 .timeline-cursor { width: 2px; background: var(--accent); }
 .timeline-probe { border-left: 1px dashed #f0f4f8aa; }
 .metric-point { width: 7px; height: 7px; border: 1px solid var(--bg); border-radius: 50%; transform: translate(-50%, -50%); }
-.source-templates { min-width: 0; margin: 0; padding: 0; border: 0; display: grid; gap: 16px; }
-.source-template + .source-template { border-top: 1px solid var(--border); padding-top: 16px; }
-.source-template .fields { margin-top: 12px; }
-.source-template p { margin-top: 8px; font-size: 11px; }
-.template-toggle { display: flex; align-items: center; gap: 9px; font-size: 13px; }
-.template-toggle input { margin: 0; accent-color: var(--accent); }
+.source-templates { min-width: 0; margin: 0; padding: 0; border: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 148px), 1fr)); gap: 12px; }
+.source-template { display: flex; flex-direction: column; gap: 13px; min-width: 0; padding: 14px; background: var(--bg); border: 1px solid var(--border); border-radius: 8px; }
+.source-template.is-selected { border-color: #3a6664; background: #1c38391f; }
+.source-template.is-selected .source-icon { color: var(--accent); background: var(--accent-dim); }
+.template-card-top { display: flex; gap: 6px; align-items: center; justify-content: space-between; }
+.source-template h3 { font-size: 13px; font-weight: 600; }
+.source-template p { margin-top: 4px; font-size: 11px; color: var(--subtle); }
+.template-toggle { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 11px; cursor: pointer; }
+.template-configure { width: 100%; margin-top: auto; }
+.template-dialog { width: min(480px, calc(100vw - 32px)); }
+.template-dialog-heading { display: flex; align-items: center; gap: 12px; margin-bottom: 24px; padding-right: 30px; }
+.template-dialog-heading .source-icon { color: var(--accent); background: var(--accent-dim); }
+.template-dialog-heading h2 { margin: 0; font-size: 18px; }
+.template-fields { min-width: 0; margin: 0; padding: 0; border: 0; }
+.template-field-wide { grid-column: 1 / -1; }
+.template-field-wide p { margin-top: 8px; font-size: 12px; }
 .session-study-info { margin-bottom: 16px; }
 .experiment-markers { display: flex; flex-wrap: wrap; gap: 8px; }
 .marker-status { margin-top: 8px; }

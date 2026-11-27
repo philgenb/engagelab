@@ -40,9 +40,9 @@ export type Session = {
 export type ScreenTemplate = { monitor: number; fps: number; max_width: number; crf: number };
 export type WebcamTemplate = { device: number; fps: number; width: number; height: number; crf: number };
 export type SourceTemplates = {
-  input_activity: boolean;
-  screen: ScreenTemplate | null;
-  webcam: WebcamTemplate | null;
+  input_activity: { enabled: boolean; windowSeconds: number };
+  screen: { enabled: boolean; settings: ScreenTemplate };
+  webcam: { enabled: boolean; settings: WebcamTemplate };
 };
 export type SessionMarker = { label: string; seconds: number };
 
