@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { request } from "./api";
-import type { Session, Stream } from "./types";
+import type { Session, SourceTemplates, Stream } from "./types";
 
 export function useRecorder() {
   const [sessions, setSessions] = useState<Session[]>([]);
@@ -9,6 +9,14 @@ export function useRecorder() {
   const [recording, setRecording] = useState<Session | null>(null);
   const [name, setName] = useState("Pilot 01");
   const [game, setGame] = useState("");
+  const [participantId, setParticipantId] = useState("");
+  const [gameId, setGameId] = useState("");
+  const [gameUrl, setGameUrl] = useState("");
+  const [inputWindow, setInputWindow] = useState(1);
+  const [templates, setTemplates] = useState<SourceTemplates>({
+    input_activity: false, screen: null, webcam: null,
+  });
+  const templateCount = Number(templates.input_activity) + Number(!!templates.screen) + Number(!!templates.webcam);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [connectionError, setConnectionError] = useState("");
@@ -108,10 +116,13 @@ export function useRecorder() {
     setError("");
     try {
       const session = await request<Session>("/sessions", {
-        method: "POST", body: JSON.stringify({ name, game }),
+        method: "POST", body: JSON.stringify({
+          name, game, participant_id: participantId, game_id: gameId,
+          game_url: gameUrl.trim() || null, input_window_seconds: inputWindow,
+        }),
       });
       const started = await request<Session>(`/sessions/${session.id}/start`, {
-        method: "POST", body: JSON.stringify({ stream_uids: selected }),
+        method: "POST", body: JSON.stringify({ stream_uids: selected, ...templates }),
       });
       setRecording(started);
       setConnection("online");
@@ -158,6 +169,8 @@ export function useRecorder() {
 
   return {
     sessions, streams, selected, setSelected, recording, name, setName, game, setGame,
+    participantId, setParticipantId, gameId, setGameId, gameUrl, setGameUrl,
+    templates, setTemplates, templateCount, inputWindow, setInputWindow,
     busy, error, connectionError, connection, active, refreshStreams, start, stop, refresh, deleteSession,
   };
 }

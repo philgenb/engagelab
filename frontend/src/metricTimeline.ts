@@ -1,9 +1,12 @@
+import type { SessionMarker } from "./types";
+
 export type MetricPoint = [seconds: number, value: number | null];
 export type MetricChannel = { index: number; label: string; unit: string; points: MetricPoint[] };
 export type MetricStream = {
   uid: string; name: string; type: string; nominal_srate: number; channels: MetricChannel[];
+  input_window_seconds?: number;
 };
-export type SessionMetrics = { duration_seconds: number; streams: MetricStream[] };
+export type SessionMetrics = { duration_seconds: number; streams: MetricStream[]; markers: SessionMarker[] };
 export type TimelinePosition = { duration: number; time: number; seek: (seconds: number) => void };
 
 export function formatTimelineTime(seconds: number, decimals = 0) {

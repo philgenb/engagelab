@@ -3,6 +3,7 @@ import type { MouseEvent, PointerEvent } from "react";
 import { ChevronLeft, ChevronRight, LoaderCircle, TriangleAlert } from "lucide-react";
 import { request } from "./api";
 import { EmptyState } from "./components";
+import { markerLabel } from "./ExperimentMarkers";
 import { formatTimelineTime, metricPlot, nearestReading, timelineWindow } from "./metricTimeline";
 import type { MetricChannel, MetricStream, SessionMetrics, TimelinePosition } from "./metricTimeline";
 
@@ -142,20 +143,45 @@ export function AnalysisTimeline({ sessionId, position }: { sessionId: string; p
   const [metrics, setMetrics] = useState<SessionMetrics | null>(null);
   const [error, setError] = useState("");
   const [attempt, setAttempt] = useState(0);
+  const [windowSeconds, setWindowSeconds] = useState<number>();
   useEffect(() => {
     const controller = new AbortController();
-    setMetrics(null); setError("");
-    void request<SessionMetrics>(`/sessions/${encodeURIComponent(sessionId)}/metrics`, { signal: controller.signal })
+    setError("");
+    const query = windowSeconds === undefined ? "" : `?input_window_seconds=${windowSeconds}`;
+    void request<SessionMetrics>(`/sessions/${encodeURIComponent(sessionId)}/metrics${query}`, { signal: controller.signal })
       .then((data) => { if (!controller.signal.aborted) setMetrics(data); })
       .catch((failure: unknown) => {
         if (!controller.signal.aborted) setError(failure instanceof Error ? failure.message : "Could not load recorded metrics.");
       });
     return () => controller.abort();
-  }, [sessionId, attempt]);
+  }, [sessionId, attempt, windowSeconds]);
   if (error) return <div className="alert analysis-status" role="alert"><TriangleAlert size={16} />
     <span>{error}</span><button className="text-button" onClick={() => setAttempt((value) => value + 1)}>Retry metrics</button></div>;
   if (!metrics) return <div className="analysis-status loading-state" role="status"><LoaderCircle className="spin" />Loading recorded metrics…</div>;
-  if (!metrics.streams.length || !metrics.duration_seconds) return <EmptyState title="No recorded metrics"
+  const savedWindow = metrics.streams.find((stream) => stream.input_window_seconds !== undefined)?.input_window_seconds;
+  if (!metrics.streams.length && !metrics.markers.length) return <EmptyState title="No recorded metrics"
     description="Record a source with numeric measurements, such as Input Activity, to see it here." />;
-  return <Timeline streams={metrics.streams} {...position} duration={metrics.duration_seconds} />;
+  return <div className="analysis-data">
+    {!!metrics.markers.length && <section className="analysis-options">
+      <h2>Session markers</h2>
+      <div className="experiment-markers">
+        {metrics.markers.map((marker, index) => <button className="button button-secondary button-small"
+          key={index} type="button" onClick={() => position.seek(marker.seconds)}>
+          {markerLabel(marker.label)} <span className="mono">{formatTimelineTime(marker.seconds, 1)}</span>
+        </button>)}
+      </div>
+    </section>}
+    {savedWindow !== undefined && <form className="analysis-options input-window" onSubmit={(event) => {
+      event.preventDefault();
+      setWindowSeconds(Number(new FormData(event.currentTarget).get("input-window")));
+    }}>
+      <label>Sum input events every
+        <input name="input-window" type="number" defaultValue={savedWindow} min={0.1} max={3600}
+          step="any" required /> seconds
+      </label>
+      <button type="submit" className="button button-secondary button-small">Apply</button>
+    </form>}
+    {!!metrics.streams.length && metrics.duration_seconds > 0 &&
+      <Timeline streams={metrics.streams} {...position} duration={metrics.duration_seconds} />}
+  </div>;
 }

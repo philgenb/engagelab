@@ -21,6 +21,11 @@ export type Session = {
   id: string;
   name: string;
   game: string;
+  participant_id?: string;
+  game_id?: string;
+  game_url?: string | null;
+  input_window_seconds?: number;
+  markers?: SessionMarker[];
   status: string;
   created_at: string;
   started_at?: string;
@@ -31,4 +36,13 @@ export type Session = {
   error?: string;
   streams: Stream[];
 };
+
+export type ScreenTemplate = { monitor: number; fps: number; max_width: number; crf: number };
+export type WebcamTemplate = { device: number; fps: number; width: number; height: number; crf: number };
+export type SourceTemplates = {
+  input_activity: boolean;
+  screen: ScreenTemplate | null;
+  webcam: WebcamTemplate | null;
+};
+export type SessionMarker = { label: string; seconds: number };
 

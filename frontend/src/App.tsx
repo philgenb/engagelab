@@ -7,12 +7,14 @@ import {
 } from "lucide-react";
 import { request } from "./api";
 import { AnalysisTimeline } from "./AnalysisTimeline";
+import { ExperimentMarkers } from "./ExperimentMarkers";
 import brandMark from "./assets/engagelab-mark.png";
 import {
   Badge, ConnectionState, EmptyState, formatDate, formatDuration, PageHeading,
   SessionsTable, StatusBadge, StreamIcon,
 } from "./components";
 import type { Session } from "./types";
+import { SourceTemplates } from "./SourceTemplates";
 import { useRecorder } from "./useRecorder";
 import { SessionVideos } from "./VideoPanels";
 
@@ -161,8 +163,11 @@ function Readiness({ label, value, ready }: { label: string; value: string; read
 
 function Setup({ recorder }: { recorder: RecorderState }) {
   const { active, busy } = recorder;
-  const channelCount = recorder.streams.filter((stream) => recorder.selected.includes(stream.uid))
-    .reduce((sum, stream) => sum + stream.channel_count, 0);
+  const sourceCount = recorder.selected.length + recorder.templateCount;
+  const channelCount = Number(recorder.templates.input_activity) * 5
+    + Number(!!recorder.templates.screen) + Number(!!recorder.templates.webcam)
+    + recorder.streams.filter((stream) => recorder.selected.includes(stream.uid))
+      .reduce((sum, stream) => sum + stream.channel_count, 0);
   return <>
     <PageHeading title="New recording" description="Set up your session and choose the data sources you want to record."
       action={<Badge tone={active ? "warning" : "neutral"}>{active ? "Recording active" : "Setup"}</Badge>} />
@@ -174,8 +179,16 @@ function Setup({ recorder }: { recorder: RecorderState }) {
           <div className="fields"><label>Session name <span className="required-hint">Required</span>
             <input required maxLength={120} value={recorder.name} disabled={active || busy} onChange={(event) => recorder.setName(event.target.value)} placeholder="e.g. Pilot 01" /></label>
             <label>Game <span className="optional-hint">Optional</span><input maxLength={120} value={recorder.game} disabled={active || busy} onChange={(event) => recorder.setGame(event.target.value)} placeholder="e.g. Portal 2" /></label>
+            <label>Participant ID<input maxLength={120} value={recorder.participantId} disabled={active || busy}
+              onChange={(event) => recorder.setParticipantId(event.target.value)} placeholder="e.g. P01" /></label>
+            <label>Game ID<input maxLength={120} value={recorder.gameId} disabled={active || busy}
+              onChange={(event) => recorder.setGameId(event.target.value)} placeholder="e.g. portal-2" /></label>
+            <label>Game URL<input type="url" value={recorder.gameUrl} disabled={active || busy}
+              onChange={(event) => recorder.setGameUrl(event.target.value)} placeholder="https://…" /></label>
           </div>
         </section>
+          <SourceTemplates templates={recorder.templates} change={recorder.setTemplates}
+            inputWindow={recorder.inputWindow} setInputWindow={recorder.setInputWindow} disabled={active || busy} />
           <section className="panel source-panel"><div className="panel-heading"><div><h2>Data sources</h2><p>Select the LSL streams to include in this recording.</p></div>
             <button className="button button-secondary" type="button" disabled={busy || active} onClick={() => void recorder.refreshStreams()}>
               <RefreshCw size={15} className={busy ? "spin" : ""} />{busy ? "Discovering…" : "Discover streams"}</button></div>
@@ -195,16 +208,16 @@ function Setup({ recorder }: { recorder: RecorderState }) {
           </section>
         </div>
         <div className="panel-stack"><section className="panel capture-summary"><h2>Capture summary</h2>
-          <div className="capture-counts"><div><strong>{recorder.selected.length}</strong><span>selected sources</span></div><div><strong>{channelCount}</strong><span>data channels</span></div></div>
+          <div className="capture-counts"><div><strong>{sourceCount}</strong><span>selected sources</span></div><div><strong>{channelCount}</strong><span>data channels</span></div></div>
         </section><section className="panel checklist-panel"><h2>Before you record</h2>
           <Readiness label="Session name" value={recorder.name.trim() ? "Ready" : "Required"} ready={!!recorder.name.trim()} />
-          <Readiness label="Data sources" value={recorder.selected.length ? `${recorder.selected.length} selected` : "Select sources"} ready={recorder.selected.length > 0} />
+          <Readiness label="Data sources" value={sourceCount ? `${sourceCount} selected` : "Select sources"} ready={sourceCount > 0} />
           <Readiness label="Collector" value={recorder.connection === "online" ? "Online" : "Check connection"} ready={recorder.connection === "online"} />
         </section></div>
       </div>
       <div className="action-footer"><button className="button button-ghost" type="button" onClick={() => navigate("overview")}>Back to overview</button>
-        <div><span className="muted small-text">{recorder.selected.length} sources selected</span>
-          <button className="button button-primary" type="submit" disabled={busy || active || !recorder.name.trim() || !recorder.selected.length}>
+        <div><span className="muted small-text">{sourceCount} sources selected</span>
+          <button className="button button-primary" type="submit" disabled={busy || active || !recorder.name.trim() || !sourceCount}>
             {busy ? <LoaderCircle className="spin" size={15} /> : <span className="record-dot" />} {busy ? "Preparing recording…" : "Start recording"}</button></div>
       </div>
     </form>
@@ -250,6 +263,7 @@ function Recording({ recorder }: { recorder: RecorderState }) {
         <div className="panel-stack"><section className="panel timer-panel"><span className="eyebrow">ELAPSED TIME</span>
           <div className="timer" role="timer" aria-label="Recording duration">{formatDuration(elapsed)}</div>
           <span className={`recording-caption ${active ? "accent" : "muted"}`}><span className="tiny-dot" />{active ? "All selected sources are recording" : "Session saved"}</span></section>
+          {active && <ExperimentMarkers key={recording.id} session={recording} elapsed={elapsed} busy={recorder.busy} />}
           <section className="panel"><h2>Session information</h2><dl className="definition-list"><div><dt>Session</dt><dd>{recording.name}</dd></div><div><dt>Game</dt><dd>{recording.game || "Not specified"}</dd></div><div><dt>Started</dt><dd>{recording.started_at ? new Date(recording.started_at).toLocaleTimeString("en-GB") : "Not started"}</dd></div><div><dt>Saved to</dt><dd>Local workspace</dd></div></dl></section>
           <div className="inline-help"><CircleHelp size={17} /><p>{active ? "Keep the collector running while the player is in the game. You can navigate between screens during recording." : "Open the session library to inspect the recording metadata and sample counts."}</p></div>
         </div>
@@ -354,6 +368,12 @@ function SessionDetails({ id, live, analysis }: { id: string; live: Session | nu
       <a href={sessionRoute} aria-current={!showAnalysis ? "page" : undefined}>Overview</a>
       <a href={`${sessionRoute}/analysis`} aria-current={showAnalysis ? "page" : undefined}>Analysis</a>
     </nav>}
+    {!showAnalysis && (session.participant_id || session.game_id || session.game_url) &&
+      <section className="panel session-study-info"><dl className="definition-list">
+        {session.participant_id && <div><dt>Participant ID</dt><dd>{session.participant_id}</dd></div>}
+        {session.game_id && <div><dt>Game ID</dt><dd>{session.game_id}</dd></div>}
+        {session.game_url && <div><dt>Game URL</dt><dd>{session.game_url}</dd></div>}
+      </dl></section>}
     {!showAnalysis && <div className="recording-metrics detail-metrics"><Metric label="Duration" value={formatDuration(session.duration_seconds)} note="Total recording time" />
       <Metric label="Recorded sources" value={String(session.streams.length)} note="With individual stream metadata" />
       <Metric label="Saved samples" value={samples.toLocaleString()} note="Across all recorded sources" /></div>}

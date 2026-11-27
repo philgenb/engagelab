@@ -134,21 +134,27 @@ pip install -e '.[input]'
 engagelab input
 ```
 
-In PyCharm, start **EngageLab Input Activity**. In **New recording**, click **Discover streams**
-and select **Input Activity** alongside the video or sensor streams you want to record.
+In **New recording → Source templates**, enable **Input Activity** to start the publisher
+with the session. You can also start **EngageLab Input Activity** in PyCharm and select it
+through **Discover streams**.
 On macOS, allow **Input Monitoring** in **System Settings > Privacy & Security** for
 the app launching the command, such as PyCharm or Terminal. Quit and reopen that app
 after granting access.
 
-The publisher measures desktop-wide activity while it is running. It sends a sample every
-second with `key_presses` (key-down events including automatic repeats), `mouse_clicks` (button
-presses), and `mouse_distance_px` (distance between consecutive pointer positions). Games that
-lock or recenter the pointer can affect the measured distance. The publisher sends only these
-summaries, including zero values during idle seconds. Stop it with Ctrl+C when finished.
+LabRecorder writes one timestamped LSL sample per key press, mouse press or release, and
+nonzero mouse movement to `recording.xdf`. Mouse presses contribute 1 to `mouse_clicks`.
+The outlet records mouse button codes and movement distance, and omits key identities and
+pointer coordinates. Games that lock or recenter the pointer can affect the measured distance.
 
-LabRecorder stores the selected stream in `recording.xdf`. The timestamps mark the ends
-of the one-second windows on the shared LSL clock. EngageLab includes only complete windows
-within the recording interval in its session sample count.
+**Input sum window (seconds)** sets the session's default width for the analysis. Analysis
+sums events from XDF in windows anchored at session start, including a shorter final window
+if needed. Change the width in **Analysis** to recalculate the sums. Existing one-second
+recordings retain their original charts and resolution.
+
+**Source templates** can also start and configure webcam and screen publishers for a session.
+**Discover streams** remains available for external publishers. The setup accepts a participant
+ID, game ID and game URL. The live monitor can add baseline, game and questionnaire markers
+to the XDF recording. Select a marker in **Analysis** to jump to its time.
 
 ## Synchronized playback
 
@@ -193,8 +199,7 @@ engagelab record --name "Pilot 01" --game "Demo" --demo-streams --duration 10
 ```
 
 For real sources, repeat `--stream UID` using UIDs from `engagelab discover`.
-Other devices must already publish LSL streams. Additional hardware adapters,
-annotation, and synchronized signal analysis are not implemented yet.
+Other devices must already publish LSL streams.
 
 New sessions contain:
 
