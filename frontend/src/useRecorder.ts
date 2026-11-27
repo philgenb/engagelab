@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { request } from "./api";
 import type { Session, SourceTemplates, Stream } from "./types";
 
-export function useRecorder() {
+export function useRecorder(includeLive = false) {
   const [sessions, setSessions] = useState<Session[]>([]);
   const [streams, setStreams] = useState<Stream[]>([]);
   const [selected, setSelected] = useState<string[]>([]);
@@ -60,7 +60,8 @@ export function useRecorder() {
     let delay = 1000;
     async function update() {
       try {
-        const latest = await request<Session | null>("/recording", { signal: controller.signal });
+        const path = includeLive ? "/recording?include_live=true" : "/recording";
+        const latest = await request<Session | null>(path, { signal: controller.signal });
         if (controller.signal.aborted || currentRevision !== revision.current) return;
         setRecording(latest);
         setConnectionError("");
@@ -85,7 +86,7 @@ export function useRecorder() {
       controller.abort();
       if (timer !== undefined) window.clearTimeout(timer);
     };
-  }, [active, busy, recording?.id, refreshKey]);
+  }, [active, busy, recording?.id, refreshKey, includeLive]);
 
   async function refreshSessions() {
     const currentRevision = revision.current;

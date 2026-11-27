@@ -1,3 +1,18 @@
+export type LiveLane = {
+  label: string;
+  unit: string;
+  value: number | string | null;
+  points?: (number | null)[];
+};
+
+export type LiveSignal = {
+  kind: "numeric" | "text" | "input" | "video";
+  status: "receiving" | "waiting" | "idle" | "stalled";
+  age_seconds: number | null;
+  window_seconds: number;
+  lanes: LiveLane[];
+};
+
 export type Stream = {
   uid: string;
   name: string;
@@ -8,6 +23,7 @@ export type Stream = {
   sample_count?: number;
   status?: string;
   last_sample_local?: number | null;
+  live?: LiveSignal;
   video_format?: "mp4";
   video_file?: string;
   video_timing_file?: string;

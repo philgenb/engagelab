@@ -3,11 +3,12 @@ import {
   Activity, ArrowDownToLine, ArrowRight, Check, CheckCheck,
   CircleHelp, Clock3, Database, FolderOpen, LayoutDashboard,
   ListFilter, LoaderCircle, Plus, Radio, RefreshCw, Search, ShieldCheck,
-  Square, Trash2, TriangleAlert, Waves, X,
+  Square, Trash2, TriangleAlert, X,
 } from "lucide-react";
 import { request } from "./api";
 import { AnalysisTimeline } from "./AnalysisTimeline";
 import { ExperimentMarkers } from "./ExperimentMarkers";
+import { LiveStreams } from "./LiveStreams";
 import brandMark from "./assets/engagelab-mark.png";
 import {
   Badge, ConnectionState, EmptyState, formatDate, formatDuration, PageHeading,
@@ -36,10 +37,10 @@ function readRoute() {
 function navigate(route: string) { window.location.hash = route; }
 
 export function App() {
-  const recorder = useRecorder();
   const [route, setRoute] = useState(readRoute);
   const heading = useRef<HTMLElement>(null);
   const [view, detailId, detailTab] = route.split("/");
+  const recorder = useRecorder(view === "recording");
   useEffect(() => {
     const change = () => { setRoute(readRoute()); window.scrollTo(0, 0); };
     window.addEventListener("hashchange", change);
@@ -247,21 +248,19 @@ function Recording({ recorder }: { recorder: RecorderState }) {
       action={<button className="button button-primary" onClick={() => navigate("setup")}><Plus size={15} />New recording</button>} /></section> : <>
       <div className="session-videos"><SessionVideos session={recording} /></div>
       <div className="recording-grid"><div className="panel-stack">
-        <section className="panel recording-sources"><div className="panel-heading"><h2>Source activity</h2><Badge tone={active ? "warning" : "positive"}>{active ? "Recording" : "Saved locally"}</Badge></div>
-          <div className="recording-summary"><span className={`capture-emblem ${active ? "is-live" : ""}`}><Waves size={30} /></span><div><strong>{active ? "Collecting synchronized data" : "Recording finished"}</strong>
-            <p>{active ? "Incoming samples are continuously saved to this session." : "The captured data and stream metadata are saved in your workspace."}</p></div></div>
+        {active ? <LiveStreams streams={recording.streams} offline={recorder.connection === "offline"} />
+          : <section className="panel recording-sources"><div className="panel-heading"><h2>Recorded sources</h2></div>
           <div className="stream-table"><div className="stream-table-head"><span>DATA SOURCE</span><span>SAMPLES SAVED</span><span>STATUS</span></div>
             {recording.streams.map((stream) => <div className="stream-row" key={stream.uid}><div className="stream-name"><span className="source-icon"><StreamIcon stream={stream} /></span><span><strong>{stream.name}</strong><small>{stream.type} · {stream.channel_count} channels</small></span></div>
               <span className="mono">{(stream.sample_count || 0).toLocaleString()}</span><StatusBadge status={stream.status || recording.status} /></div>)}</div>
-          <div className="panel-footnote"><ShieldCheck size={14} />Data is flushed to disk throughout the recording.</div>
-        </section>
-        <div className="recording-metrics"><Metric label="Saved samples" value={totalSamples.toLocaleString()} note="Across all recorded sources" />
+        </section>}
+        <div className="recording-metrics"><Metric label={active ? "Received samples" : "Saved samples"} value={totalSamples.toLocaleString()} note="Across all recorded sources" />
           <Metric label="Data sources" value={String(recording.streams.length)} note="Selected at the start of the session" />
           <Metric label="Time reference" value="LSL" note="Raw timestamps and clock offsets" /></div>
       </div>
         <div className="panel-stack"><section className="panel timer-panel"><span className="eyebrow">ELAPSED TIME</span>
           <div className="timer" role="timer" aria-label="Recording duration">{formatDuration(elapsed)}</div>
-          <span className={`recording-caption ${active ? "accent" : "muted"}`}><span className="tiny-dot" />{active ? "All selected sources are recording" : "Session saved"}</span></section>
+          <span className={`recording-caption ${active ? "accent" : "muted"}`}><span className="tiny-dot" />{active ? "Recording in progress" : "Recording ended"}</span></section>
           {active && <ExperimentMarkers key={recording.id} session={recording} elapsed={elapsed} busy={recorder.busy} />}
           <section className="panel"><h2>Session information</h2><dl className="definition-list"><div><dt>Session</dt><dd>{recording.name}</dd></div><div><dt>Game</dt><dd>{recording.game || "Not specified"}</dd></div><div><dt>Started</dt><dd>{recording.started_at ? new Date(recording.started_at).toLocaleTimeString("en-GB") : "Not started"}</dd></div><div><dt>Saved to</dt><dd>Local workspace</dd></div></dl></section>
           <div className="inline-help"><CircleHelp size={17} /><p>{active ? "Keep the collector running while the player is in the game. You can navigate between screens during recording." : "Open the session library to inspect the recording metadata and sample counts."}</p></div>
