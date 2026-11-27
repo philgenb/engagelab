@@ -425,6 +425,19 @@ input[type="checkbox"] { accent-color: var(--accent); width: 17px; height: 17px;
 .timeline-ruler span { position: absolute; top: 2px; white-space: nowrap; transform: translateX(-50%); }
 .timeline-ruler span:first-child { transform: none; }
 .timeline-ruler span:last-child { transform: translateX(-100%); }
+.phase-tracks { display: grid; gap: 5px; margin-bottom: 12px; }
+.phase-track { align-items: center; }
+.phase-baseline { --phase-color: #91b8f5; }
+.phase-game { --phase-color: #edc17e; }
+.phase-questionnaire { --phase-color: #d4b2ed; }
+.analysis-marker-button { color: var(--phase-color, var(--text)); }
+.phase-name { text-align: right; color: var(--phase-color); font-size: 10px; font-weight: 600; }
+.phase-ribbon { position: relative; min-height: 22px; border: 1px solid var(--border); border-radius: 4px; background: var(--bg); }
+.phase-interval { position: absolute; inset-block: 3px; border-radius: 3px; background: color-mix(in srgb, var(--phase-color) 28%, transparent); }
+.phase-marker { position: absolute; inset-block: 0; z-index: 1; width: 16px; padding: 0; transform: translateX(-50%); border: 0; border-radius: 3px; background: transparent; color: var(--phase-color); }
+.phase-marker::before { content: ""; position: absolute; inset-block: 3px; left: calc(50% - 1px); width: 2px; background: currentColor; }
+.phase-marker::after { content: ""; position: absolute; top: 2px; left: calc(50% - 3px); width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+.phase-marker:hover { background: color-mix(in srgb, var(--phase-color) 20%, transparent); }
 .metric-source + .metric-source { margin-top: 16px; border-top: 1px solid var(--border); padding-top: 12px; }
 .metric-source-name { font-size: 11px; color: var(--muted); margin-bottom: 7px; }
 .metric-track + .metric-track { margin-top: 9px; }

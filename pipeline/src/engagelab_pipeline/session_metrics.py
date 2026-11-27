@@ -138,6 +138,7 @@ def load_session_metrics(
     directory: Path,
     session: dict,
     input_window_seconds: float | None = None,
+    include_key_presses: bool = False,
 ) -> dict:
     """Return plottable numeric samples from XDF or older JSON Lines sessions."""
     directory = directory.resolve()
@@ -201,7 +202,14 @@ def load_session_metrics(
         order = order[np.argsort(times[order], kind="stable")]
         values, times = values[order], times[order]
         rate = stream.get("nominal_srate") or 0
+        input_details = {}
         if input_events:
+            input_details["input_window_seconds"] = window
+            if include_key_presses:
+                presses = (values[:, 0] > 0) & np.isfinite(values[:, 0])
+                input_details["key_press_points"] = np.column_stack(
+                    (times[presses], values[presses, 0])
+                ).tolist()
             times, values = _input_totals(times, values, duration, window)
             rate = 1 / window
         channels = []
@@ -224,7 +232,7 @@ def load_session_metrics(
                     "name": stream["name"],
                     "type": stream["type"],
                     "nominal_srate": rate,
-                    **({"input_window_seconds": window} if input_events else {}),
+                    **input_details,
                     "channels": channels,
                 }
             )

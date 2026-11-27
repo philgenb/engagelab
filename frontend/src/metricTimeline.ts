@@ -1,10 +1,13 @@
 import type { SessionMarker } from "./types";
 
 export type MetricPoint = [seconds: number, value: number | null];
-export type MetricChannel = { index: number; label: string; unit: string; points: MetricPoint[] };
+export type MetricChannel = {
+  index: number; label: string; unit: string; points: MetricPoint[]; event_plot?: boolean;
+};
 export type MetricStream = {
   uid: string; name: string; type: string; nominal_srate: number; channels: MetricChannel[];
   input_window_seconds?: number;
+  key_press_points?: MetricPoint[];
 };
 export type SessionMetrics = { duration_seconds: number; streams: MetricStream[]; markers: SessionMarker[] };
 export type TimelinePosition = { duration: number; time: number; seek: (seconds: number) => void };
@@ -32,6 +35,33 @@ export function pointIndex(points: MetricPoint[], time: number) {
     if (points[middle][0] < time) low = middle + 1; else high = middle;
   }
   return low;
+}
+
+export function phaseIntervals(markers: SessionMarker[], phase: string) {
+  const intervals: [number, number][] = [];
+  let start: number | undefined;
+  for (const marker of markers) {
+    if (marker.label === `${phase}_start`) start = marker.seconds;
+    if (marker.label === `${phase}_end` && start !== undefined) {
+      if (marker.seconds > start) intervals.push([start, marker.seconds]);
+      start = undefined;
+    }
+  }
+  return intervals;
+}
+
+export function keyPressPlot(points: MetricPoint[], start: number, end: number) {
+  const y = (value: number) => 90 - value * 80;
+  let eventCount = 0;
+  let path = "";
+  for (let index = pointIndex(points, start); index < points.length && points[index][0] <= end; index++) {
+    const [time, count] = points[index];
+    if (count === null) continue;
+    const x = (time - start) / (end - start) * 1000;
+    path += `M${x.toFixed(2)} 90V${y(count)}`;
+    eventCount++;
+  }
+  return { path, min: 0, max: 1, peak: undefined, y, eventCount };
 }
 
 export function nearestReading(points: MetricPoint[], time: number, rate: number) {

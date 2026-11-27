@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { formatTimelineTime, metricPlot, nearestReading, timelineWindow } from "../src/metricTimeline.ts";
+import { formatTimelineTime, keyPressPlot, metricPlot, nearestReading, phaseIntervals, timelineWindow } from "../src/metricTimeline.ts";
 import type { MetricPoint } from "../src/metricTimeline.ts";
 
 test("zoom follows the shared cursor and stays within the session", () => {
@@ -17,4 +17,25 @@ test("gaps break the chart and do not produce a value at the cursor", () => {
   assert.equal(plot.path.match(/M/g)?.length, 2);
   assert.equal(nearestReading(points, 4, 1), undefined);
   assert.deepEqual(nearestReading(points, 1.8, 1), [2, 9]);
+});
+
+test("key presses inside the viewport stay separate even within the same second", () => {
+  const points: MetricPoint[] = [[1.25, 1], [1.75, 1], [2.25, 1]];
+  const plot = keyPressPlot(points, 1, 2);
+  assert.equal(plot.eventCount, 2);
+  assert.equal(plot.path, "M250.00 90V10M750.00 90V10");
+  assert.equal(keyPressPlot(points, 3, 4).eventCount, 0);
+});
+
+test("phase shading uses only paired start and end markers", () => {
+  const markers = [
+    { label: "game_end", seconds: 2 },
+    { label: "baseline_start", seconds: 3 },
+    { label: "baseline_end", seconds: 5 },
+    { label: "game_start", seconds: 5.5 },
+    { label: "game_end", seconds: 8 },
+    { label: "game_start", seconds: 9 },
+  ];
+  assert.deepEqual(phaseIntervals(markers, "baseline"), [[3, 5]]);
+  assert.deepEqual(phaseIntervals(markers, "game"), [[5.5, 8]]);
 });
