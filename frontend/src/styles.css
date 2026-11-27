@@ -501,9 +501,7 @@ input[type="checkbox"] { accent-color: var(--accent); width: 17px; height: 17px;
 .input-window input { width: 80px; min-height: 32px; }
 .input-display { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; }
 .input-display h2 { margin: 0; }
-.input-display-options { display: inline-flex; gap: 4px; padding: 3px; background: var(--bg); border: 1px solid var(--border); border-radius: 8px; }
-.input-display-options .button { min-height: 28px; border-color: transparent; background: transparent; color: var(--muted); }
-.input-display-options .button[aria-pressed="true"] { background: var(--accent-dim); color: var(--accent); }
+.raw-events-toggle[aria-pressed="true"] { background: var(--accent-dim); color: var(--accent); }
 .raw-input-toolbar { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
 .raw-input-toolbar select { padding: 6px 8px; font-size: 11px; }
 .raw-input-table { width: 100%; border-collapse: collapse; font-size: 11px; }

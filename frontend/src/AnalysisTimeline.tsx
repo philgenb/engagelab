@@ -211,17 +211,21 @@ export function AnalysisTimeline({ sessionId, position }: { sessionId: string; p
       });
     return () => controller.abort();
   }, [sessionId, attempt, windowSeconds, showRawInput]);
-  if (error) return <div className="alert analysis-status" role="alert"><TriangleAlert size={16} />
+  const errorAlert = error && <div className="alert analysis-status" role="alert"><TriangleAlert size={16} />
     <span>{error}</span><button className="text-button" onClick={() => setAttempt((value) => value + 1)}>Retry metrics</button></div>;
-  if (!metrics) return <div className="analysis-status loading-state" role="status"><LoaderCircle className="spin" />Loading recorded metrics…</div>;
+  if (!metrics) return errorAlert ||
+    <div className="analysis-status loading-state" role="status"><LoaderCircle className="spin" />Loading recorded metrics…</div>;
   const inputStreams = metrics.streams.filter((stream) => stream.input_window_seconds !== undefined);
   const savedWindow = inputStreams[0]?.input_window_seconds;
-  const visibleStreams = showRawInput ? metrics.streams.flatMap((stream) => {
-    if (stream.input_window_seconds === undefined) return [stream];
-    if (!stream.key_press_points) return [];
-    return [{ ...stream, channels: [{
-      index: 0, label: "Key presses", unit: "count per event", points: stream.key_press_points, event_plot: true,
-    }] }];
+  const visibleStreams = showRawInput ? metrics.streams.map((stream) => {
+    if (!stream.key_press_points) return stream;
+    return { ...stream, channels: [...stream.channels, {
+      index: (stream.channels.at(-1)?.index ?? -1) + 1,
+      label: "Raw key presses",
+      unit: "count per event",
+      points: stream.key_press_points,
+      event_plot: true,
+    }] };
   }) : metrics.streams;
   if (!metrics.streams.length && !metrics.markers.length) return <EmptyState title="No recorded metrics"
     description="Record a source with numeric measurements, such as Input Activity, to see it here." />;
@@ -238,16 +242,13 @@ export function AnalysisTimeline({ sessionId, position }: { sessionId: string; p
     </section>}
     {!!inputStreams.length && <div className="analysis-options input-display">
       <h2>Input Activity</h2>
-      <div className="input-display-options" role="group" aria-label="Input Activity display">
-        <button type="button" className="button button-small" aria-pressed={!showRawInput}
-          onClick={() => setShowRawInput(false)}>Window totals</button>
-        <button type="button" className="button button-small" aria-pressed={showRawInput}
-          onClick={() => setShowRawInput(true)}>Raw events</button>
-      </div>
+      <button type="button" className="button button-secondary button-small raw-events-toggle" aria-pressed={showRawInput}
+        onClick={() => setShowRawInput((visible) => !visible)}>Show raw events</button>
     </div>}
-    {showRawInput && inputStreams.some((stream) => stream.key_press_points === undefined) &&
+    {errorAlert}
+    {!error && showRawInput && inputStreams.some((stream) => stream.key_press_points === undefined) &&
       <p role="status">Loading key press timeline…</p>}
-    {!showRawInput && savedWindow !== undefined && <form className="analysis-options input-window" onSubmit={(event) => {
+    {savedWindow !== undefined && <form className="analysis-options input-window" onSubmit={(event) => {
       event.preventDefault();
       setWindowSeconds(Number(new FormData(event.currentTarget).get("input-window")));
     }}>
