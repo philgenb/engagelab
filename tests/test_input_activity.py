@@ -86,8 +86,22 @@ def test_template_records_raw_clicks_and_markers_and_rebins_them(tmp_path, monke
         callbacks["on_move"](0, 0, False)
         callbacks["on_move"](3, 4, False)
         assert client.post(f"{base}/markers", json={"label": "game_start"}).status_code == 200
+        deadline = time.monotonic() + 2
+        while True:
+            response = client.get("/api/recording?include_live=true")
+            assert response.status_code == 200, response.text
+            [preview] = response.json()["streams"]
+            if preview["sample_count"] >= 7 or time.monotonic() >= deadline:
+                break
+            time.sleep(0.02)
+        assert preview["sample_count"] == 7
+        assert preview["live"]["status"] == "receiving"
+        totals = [sum(value or 0 for value in lane["points"]) for lane in preview["live"]["lanes"]]
+        assert totals == [2, 2, 2, 5]
+        assert "live" not in client.get("/api/recording").json()["streams"][0]
         result = client.post("/api/recording/stop").json()
         assert result["status"] == "completed", result.get("error")
+        assert "live" not in result["streams"][0]
         assert client.post(f"{base}/markers", json={"label": "game_end"}).status_code == 409
         directory = app.state.store.directory(session["id"])
         data, start, end = load_recording(directory, result)

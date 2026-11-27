@@ -29,6 +29,12 @@ def test_three_real_lsl_streams_are_recorded_to_xdf_and_closed(tmp_path):
         session = recorder.store.create("XDF integration", "Synthetic game")
         recorder.start(session["id"], [stream["uid"] for stream in streams])
         time.sleep(2.2)
+        live_streams = recorder.snapshot(include_live=True)["streams"]
+        previews = {stream["type"]: stream["live"] for stream in live_streams}
+        assert all(preview["status"] == "receiving" for preview in previews.values())
+        [heart_rate] = previews["HeartRate"]["lanes"]
+        assert heart_rate["label"] == "bpm"
+        assert 67 <= heart_rate["value"] <= 77
         result = recorder.stop()
         assert result["status"] == "completed", result.get("error")
         assert result["recording_format"] == "xdf"
@@ -124,6 +130,11 @@ def test_xdf_video_markers_drive_playback_for_two_different_start_times(tmp_path
         session = recorder.store.create("Synthetic video synchronization")
         recorder.start(session["id"], [outlet.get_info().uid() for outlet in [*outlets, metric]])
         time.sleep(2.4)
+        for stream in recorder.snapshot(include_live=True)["streams"][:2]:
+            assert stream["live"]["status"] == "receiving"
+            [frames] = stream["live"]["lanes"]
+            assert frames["unit"] == "fps"
+            assert frames["value"] > 0
         result = recorder.stop()
         assert result["status"] == "completed", result.get("error")
         directory = recorder.store.directory(session["id"])

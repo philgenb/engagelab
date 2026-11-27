@@ -8,6 +8,7 @@ from contextlib import ExitStack
 from dataclasses import dataclass
 from typing import IO
 
+from .live_stream import LiveStream
 from .lsl import describe, load_lsl
 from .sources.managed import Publisher, managed_publisher
 from .sources.video_control import VideoCaptureError, VideoClient
@@ -40,6 +41,7 @@ class Source:
     correction: float
     next_correction: float
     video: VideoClient | None = None
+    live: LiveStream | None = None
 
 
 class Recorder:
@@ -100,18 +102,22 @@ class Recorder:
                 raise VideoCaptureError(f"No video frames received from {source.metadata['name']}")
         return client.preview()
 
-    def snapshot(self) -> dict | None:
-        """Return a copy of the current session with warnings for stalled video streams."""
+    def snapshot(self, *, include_live: bool = False) -> dict | None:
+        """Return session status and optional in-memory previews for active sources."""
         with self._lock:
             session = copy.deepcopy(self._session)
             if session and session["status"] == "recording":
-                for stream in session["streams"]:
-                    last = stream.get("last_sample_local") or session["started_lsl"]
-                    if stream.get("video_format") and self._lsl.local_clock() - last > 5:
+                now = self._lsl.local_clock()
+                started_at = session["started_lsl"]
+                for stream, source in zip(session["streams"], self._sources, strict=True):
+                    last = stream.get("last_sample_local") or started_at
+                    if stream.get("video_format") and now - last > 5:
                         stream["video_warning"] = (
                             f"No video frames received from {stream['name']} for more than "
                             "5 seconds. Check the corresponding video source."
                         )
+                    if include_live and source.live is not None:
+                        stream["live"] = source.live.snapshot(now, started_at)
             return session
 
     def start(
@@ -178,13 +184,15 @@ class Recorder:
                         info.as_xml(), encoding="utf-8"
                     )
                     now = lsl.local_clock()
+                    video = VideoClient.from_info(info)
                     sources.append(
                         Source(
                             inlet,
                             metadata,
                             correction,
                             now + 5.0,
-                            VideoClient.from_info(info),
+                            video,
+                            LiveStream(info, video=video is not None, string_format=lsl.cf_string),
                         )
                     )
                 marker_source = f"engagelab-session-{session_id}"
@@ -331,6 +339,8 @@ class Recorder:
                             break
                 source.metadata["sample_count"] += len(rows)
                 source.metadata["last_sample_local"] = rows[-1][2]
+                if source.live is not None:
+                    source.live.observe([sample for sample, _, _ in rows], self._lsl.local_clock())
         return len(timestamps)
 
     def _run(self, sources, events, resources, managed) -> None:
@@ -408,6 +418,7 @@ class Recorder:
                 with self._lock:
                     end = self._stop_at or self._lsl.local_clock()
                     for source in sources:
+                        source.live = None
                         source.metadata["status"] = "failed" if error else "completed"
                         if not source.metadata["sample_count"]:
                             source.metadata["status"] = "empty"

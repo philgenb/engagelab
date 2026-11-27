@@ -351,9 +351,9 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
         )
 
     @app.get("/api/recording")
-    def recording():
-        """Return the current recording status or null when no session is tracked."""
-        return recorder.snapshot()
+    def recording(include_live: bool = False):
+        """Return recording status and, on request, the recent live channel previews."""
+        return recorder.snapshot(include_live=include_live)
 
     @app.post("/api/recording/stop")
     def stop():
