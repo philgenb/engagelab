@@ -27,7 +27,7 @@ def main() -> None:
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("discover", help="List available LSL streams")
     commands.add_parser("demo", help="Publish three synthetic modality streams")
-    commands.add_parser("input", help="Publish one-second keyboard and mouse activity summaries")
+    commands.add_parser("input", help="Publish timestamped keyboard and mouse events")
     screen = commands.add_parser("screen", help="Publish a real screen-capture LSL stream")
     screen.add_argument("--list-monitors", action="store_true")
     screen.add_argument("--monitor", type=int, default=1)

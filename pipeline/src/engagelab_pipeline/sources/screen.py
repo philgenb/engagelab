@@ -154,7 +154,7 @@ class ScreenService(VideoService):
                 self.stop(self.session_id)
 
 
-def run_screen(stop: threading.Event, config: ScreenConfig) -> None:
+def run_screen(stop: threading.Event, config: ScreenConfig, ready=None) -> None:
     """Run the screen outlet and control server until the stop event is set."""
     mss, image_module = capture_dependencies()
     check_permission()
@@ -175,6 +175,8 @@ def run_screen(stop: threading.Event, config: ScreenConfig) -> None:
             server.start()
             info = create_stream_info(lsl, config, monitor, server)
             outlet = lsl.StreamOutlet(info, chunk_size=1, max_buffered=60)
+            if ready:
+                ready(outlet.get_info().uid())
             print(
                 f"MP4 screen source available: monitor {config.monitor}, "
                 f"{size[0]} x {size[1]}, target {config.fps:g} fps. "

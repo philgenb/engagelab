@@ -9,9 +9,10 @@ from dataclasses import dataclass
 from typing import IO
 
 from .lsl import describe, load_lsl
+from .sources.managed import Publisher, managed_publisher
 from .sources.video_control import VideoCaptureError, VideoClient
 from .storage import SessionStore, utc_now
-from .xdf import LabRecorder, XDFUnavailable, load_recording, session_samples
+from .xdf import PHASE_MARKERS, LabRecorder, XDFUnavailable, load_recording, session_samples
 
 
 class RecordingConflict(RuntimeError):
@@ -113,7 +114,13 @@ class Recorder:
                         )
             return session
 
-    def start(self, session_id: str, stream_uids: list[str]) -> dict:
+    def start(
+        self,
+        session_id: str,
+        stream_uids: list[str],
+        *,
+        publishers: tuple[Publisher, ...] = (),
+    ) -> dict:
         """Start a new session with the selected LSL stream UIDs.
 
         Open the monitoring inlets, then wait for LabRecorder to subscribe to all
@@ -126,18 +133,21 @@ class Recorder:
         with self._lock:
             if self._thread and self._thread.is_alive():
                 raise RecordingConflict("Another session is already recording")
-            if not stream_uids or len(stream_uids) != len(set(stream_uids)):
+            if (not stream_uids and not publishers) or len(stream_uids) != len(set(stream_uids)):
                 raise ValueError("Select at least one stream, without duplicates")
             session = self.store.get(session_id)
             if session["status"] != "created":
                 raise RecordingConflict("Only a new session can be started")
             lsl = load_lsl()
-            available = {info.uid(): info for info in lsl.resolve_streams(wait_time=1.0)}
-            missing = set(stream_uids) - available.keys()
-            if missing:
-                raise ValueError("Selected streams disappeared; refresh the stream list")
             resources = ExitStack()
             try:
+                managed = [
+                    resources.enter_context(managed_publisher(publish)) for publish in publishers
+                ]
+                stream_uids = [*stream_uids, *(uid for uid, _ in managed)]
+                available = {info.uid(): info for info in lsl.resolve_streams(wait_time=1.0)}
+                if set(stream_uids) - available.keys():
+                    raise ValueError("Selected streams disappeared; refresh the stream list")
                 directory = self.store.directory(session_id)
                 events = resources.enter_context(
                     (directory / "events.jsonl").open("x", encoding="utf-8")
@@ -184,6 +194,9 @@ class Recorder:
                 marker_info.desc().append_child_value("session_id", session_id)
                 marker_info.desc().append_child_value("session_name", session["name"])
                 marker_info.desc().append_child_value("game", session["game"])
+                for key in ("participant_id", "game_id", "game_url"):
+                    if session.get(key):
+                        marker_info.desc().append_child_value(key, session[key])
                 marker_info.desc().append_child_value(
                     "video_files",
                     json.dumps(
@@ -244,7 +257,7 @@ class Recorder:
                 append_json(events, {"event": "recording_started", "local_lsl": start})
                 self._thread = threading.Thread(
                     target=self._run,
-                    args=(sources, events, resources),
+                    args=(sources, events, resources, managed),
                     name="engagelab-recorder",
                     daemon=False,
                 )
@@ -320,7 +333,7 @@ class Recorder:
                 source.metadata["last_sample_local"] = rows[-1][2]
         return len(timestamps)
 
-    def _run(self, sources, events, resources) -> None:
+    def _run(self, sources, events, resources, managed) -> None:
         """Monitor incoming samples and finalize the session on stop or failure.
 
         Refresh clock corrections for live counts while LabRecorder writes XDF.
@@ -331,6 +344,10 @@ class Recorder:
         try:
             while not self._stop.is_set():
                 self._xdf.check()
+                for _, finished in managed:
+                    if finished.done():
+                        finished.result()
+                        raise RuntimeError("A local publisher stopped during the recording")
                 for source in sources:
                     now = self._lsl.local_clock()
                     if now >= source.next_correction:
@@ -412,6 +429,25 @@ class Recorder:
             finally:
                 resources.close()
                 self._markers = None
+
+    def mark(self, session_id: str, label: str) -> dict:
+        """Publish an experimenter marker on the session's recorded LSL outlet."""
+        if label not in PHASE_MARKERS:
+            raise ValueError("Unknown session marker")
+        with self._lock:
+            if (
+                self._session is None
+                or self._session["id"] != session_id
+                or self._session["status"] != "recording"
+                or self._stop_at is not None
+                or self._markers is None
+            ):
+                raise RecordingConflict("Start a recording before adding markers")
+            timestamp = self._lsl.local_clock()
+            self._markers.push_sample([label], timestamp=timestamp)
+            marker = {"label": label, "seconds": timestamp - self._session["started_lsl"]}
+            self._session.setdefault("markers", []).append(marker)
+            return marker
 
     def stop(self) -> dict:
         """Publish the stop marker and wait for the recording worker to finalize.

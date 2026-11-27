@@ -1,43 +1,48 @@
 import threading
+import time
 from types import SimpleNamespace
-from uuid import uuid4
 
 import pytest
-from engagelab_pipeline.lsl import discover
-from engagelab_pipeline.recorder import Recorder
+from engagelab_backend.app import create_app
 from engagelab_pipeline.sources import input_activity
-from engagelab_pipeline.storage import SessionStore
 from engagelab_pipeline.xdf import load_recording, session_samples
+from fastapi.testclient import TestClient
 
 
-def test_input_activity_counts_presses_and_distance_in_fixed_windows():
+def test_input_activity_publishes_press_and_release_at_their_own_times():
     now = 10.0
-    activity = input_activity.InputActivity(lambda: now)
-    activity.key_pressed("a", False)
+    events = []
+    activity = input_activity.InputActivity(
+        lambda: now, lambda sample, timestamp: events.append((timestamp, sample))
+    )
     activity.key_pressed("a", False)
     activity.mouse_clicked(0, 0, "left", True, False)
+    now = 10.1
     activity.mouse_clicked(0, 0, "left", False, False)
     activity.mouse_moved(2, 4, False)
+    now = 10.3
+    activity.mouse_clicked(5, 8, "right", True, False)
     activity.mouse_moved(5, 8, False)
-    assert activity.drain() == []
-
-    now = 11.0
-    activity.mouse_moved(8, 12, False)
-    assert activity.drain() == [(11.0, [2.0, 1.0, 5.0])]
-
-    now = 13.4
-    assert activity.drain() == [(12.0, [0.0, 0.0, 5.0]), (13.0, [0.0, 0.0, 0.0])]
+    assert events == [
+        (10.0, [1, 0, 0, 0, 0]),
+        (10.0, [0, 1, 0, 1, 1]),
+        (10.1, [0, 0, 0, 1, -1]),
+        (10.3, [0, 1, 0, 2, 1]),
+        (10.3, [0, 0, 5, 0, 0]),
+    ]
 
 
 @pytest.mark.integration
-def test_input_activity_is_discovered_and_recorded_in_xdf(tmp_path, monkeypatch):
+def test_template_records_raw_clicks_and_markers_and_rebins_them(tmp_path, monkeypatch):
     callbacks = {}
+    listeners = []
 
     class DesktopListener(threading.Thread):
         def __init__(self, **handlers):
             super().__init__(daemon=True)
             self.stopped = threading.Event()
             callbacks.update(handlers)
+            listeners.append(self)
 
         def run(self):
             self.stopped.wait()
@@ -47,48 +52,58 @@ def test_input_activity_is_discovered_and_recorded_in_xdf(tmp_path, monkeypatch)
 
     device = SimpleNamespace(Listener=DesktopListener)
     monkeypatch.setattr(input_activity, "capture_dependencies", lambda: (device, device))
-    publisher_id = uuid4()
-    monkeypatch.setattr(input_activity, "uuid4", lambda: publisher_id)
-    stop = threading.Event()
-    publisher = threading.Thread(
-        target=input_activity.run_input_activity, args=(stop,), daemon=True
-    )
-    publisher.start()
-    recorder = Recorder(SessionStore(tmp_path))
-    try:
-        streams = [
-            stream
-            for stream in discover(timeout=2.0)
-            if stream["source_id"] == f"engagelab-input-{publisher_id.hex}"
-        ]
-        assert len(streams) == 1
-        stream = streams[0]
+    app = create_app(tmp_path)
+    with TestClient(app) as client:
+        session = client.post(
+            "/api/sessions",
+            json={
+                "name": "Input XDF integration",
+                "participant_id": "P01",
+                "game_id": "test-game",
+                "game_url": "https://example.org/game",
+                "input_window_seconds": 2,
+            },
+        ).json()
+        base = f"/api/sessions/{session['id']}"
+        response = client.post(f"{base}/start", json={"input_activity": True})
+        assert response.status_code == 200, response.text
+        started = response.json()
+        [stream] = started["streams"]
         assert stream["name"] == "Input Activity"
-        session = recorder.store.create("Input XDF integration")
-        recorder.start(session["id"], [stream["uid"]])
-        stop.wait(1.1)
-        callbacks["on_press"]("a", False)
+        assert started["participant_id"] == "P01"
+        assert started["game_id"] == "test-game"
+        assert started["game_url"] == "https://example.org/game"
+        assert client.post(f"{base}/markers", json={"label": "baseline_start"}).status_code == 200
         callbacks["on_click"](0, 0, "left", True, False)
-        callbacks["on_move"](0, 0, False)
-        callbacks["on_move"](3, 4, False)
-        stop.wait(2.2)
-        result = recorder.stop()
+        callbacks["on_click"](0, 0, "left", False, False)
+        time.sleep(0.16)
+        callbacks["on_click"](0, 0, "right", True, False)
+        callbacks["on_click"](0, 0, "right", False, False)
+        assert client.post(f"{base}/markers", json={"label": "game_start"}).status_code == 200
+        result = client.post("/api/recording/stop").json()
         assert result["status"] == "completed", result.get("error")
-        data, start, end = load_recording(recorder.store.directory(session["id"]), result)
+        assert client.post(f"{base}/markers", json={"label": "game_end"}).status_code == 409
+        directory = app.state.store.directory(session["id"])
+        data, start, end = load_recording(directory, result)
         recorded = data[stream["uid"]]
-        channels = recorded["info"]["desc"][0]["channels"][0]["channel"]
-        assert [channel["label"][0] for channel in channels] == [
-            "key_presses",
-            "mouse_clicks",
-            "mouse_distance_px",
-        ]
         values, times = session_samples(recorded, start, end)
-        assert [sum(values[:, index]) for index in range(3)] == [1.0, 1.0, 5.0]
-        assert [0.0, 0.0, 0.0] in values.tolist()
+        assert values[:, 1].tolist() == [1, 0, 1, 0]
+        assert values[:, 3].tolist() == [1, 1, 2, 2]
+        assert times[2] > times[0]
         assert len(times) == result["streams"][0]["sample_count"]
-        assert (times >= 1).all()
-    finally:
-        recorder.close()
-        stop.set()
-        publisher.join(timeout=3)
-        assert not publisher.is_alive()
+        for query, width in [("", 2), ("?input_window_seconds=5", 5)]:
+            response = client.get(f"{base}/metrics{query}")
+            assert response.status_code == 200, response.text
+            metrics = response.json()
+            [source] = metrics["streams"]
+            assert source["input_window_seconds"] == width
+            assert source["channels"][1]["points"][0] == [0, 2]
+            assert [marker["label"] for marker in metrics["markers"]] == [
+                "baseline_start",
+                "game_start",
+            ]
+        narrow = client.get(f"{base}/metrics?input_window_seconds=0.1").json()
+        points = narrow["streams"][0]["channels"][1]["points"]
+        assert [value for _, value in points if value] == [1, 1]
+    assert len(listeners) == 2
+    assert not any(listener.is_alive() for listener in listeners)

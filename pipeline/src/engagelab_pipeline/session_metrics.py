@@ -5,8 +5,9 @@ from xml.etree import ElementTree
 
 import numpy as np
 
+from .sources.input_activity import CHANNELS, INPUT_EVENT_SCHEMA
 from .storage import legacy_samples
-from .xdf import load_recording, session_samples
+from .xdf import PHASE_MARKERS, info_value, load_recording, session_samples
 
 MAX_POINTS = 2400
 
@@ -69,14 +70,50 @@ def _legacy_channels(directory: Path, index: int) -> list[tuple[str, str]]:
     return []
 
 
-def load_session_metrics(directory: Path, session: dict) -> dict:
+def _input_totals(times, values, duration: float, window: float):
+    """Sum events in half-open windows anchored at the session start."""
+    count = int(np.ceil(duration / window))
+    if not count:
+        return np.empty(0), np.empty((0, 3))
+    starts = np.arange(count) * window
+    buckets = np.searchsorted(starts, times, side="right") - 1
+    totals = np.column_stack(
+        [np.bincount(buckets, weights=values[:, channel], minlength=count) for channel in range(3)]
+    )
+    return starts, totals
+
+
+def load_session_metrics(
+    directory: Path,
+    session: dict,
+    input_window_seconds: float | None = None,
+) -> dict:
     """Return plottable numeric samples from XDF or older JSON Lines sessions."""
     directory = directory.resolve()
     duration = session.get("duration_seconds") or 0
     xdf = session.get("recording_format") == "xdf"
+    markers = []
+    window = input_window_seconds or session.get("input_window_seconds", 1.0)
+    if not 0.1 <= window <= 3600:
+        raise ValueError("Invalid input window")
     if xdf:
         recorded, start, stop = load_recording(directory, session)
         duration = stop - start
+        marker_stream = next(
+            (
+                stream
+                for stream in recorded.values()
+                if info_value(stream, "source_id") == session.get("session_marker_source_id")
+            ),
+            None,
+        )
+        if marker_stream is not None:
+            labels, times = session_samples(marker_stream, start, stop)
+            markers = [
+                {"label": label[0], "seconds": float(timestamp)}
+                for label, timestamp in zip(labels, times, strict=True)
+                if label[0] in PHASE_MARKERS
+            ]
     streams = []
     for index, stream in enumerate(session["streams"]):
         if (
@@ -85,8 +122,11 @@ def load_session_metrics(directory: Path, session: dict) -> dict:
             or stream["type"].lower() in {"marker", "markers"}
         ):
             continue
+        input_events = False
         if xdf:
             data = recorded[stream["uid"]]
+            desc = (data["info"].get("desc") or [None])[0]
+            input_events = isinstance(desc, dict) and desc.get("schema") == [INPUT_EVENT_SCHEMA]
             values, times = session_samples(data, start, stop)
             if isinstance(values, list):
                 continue
@@ -100,8 +140,10 @@ def load_session_metrics(directory: Path, session: dict) -> dict:
                 continue
             values, times = (np.asarray(column, dtype=float) for column in zip(*rows, strict=True))
             labels = _legacy_channels(directory, index)
-        if not len(times):
+        if not len(times) and not input_events:
             continue
+        if input_events and not len(times):
+            values = np.empty((0, len(CHANNELS)))
         if values.ndim != 2 or len(values) != len(times):
             raise ValueError("Invalid metric sample dimensions")
         in_session = (times >= 0) & (times <= duration)
@@ -109,6 +151,9 @@ def load_session_metrics(directory: Path, session: dict) -> dict:
         order = order[np.argsort(times[order], kind="stable")]
         values, times = values[order], times[order]
         rate = stream.get("nominal_srate") or 0
+        if input_events:
+            times, values = _input_totals(times, values, duration, window)
+            rate = 1 / window
         channels = []
         for channel, series in enumerate(values.T):
             label, unit = labels[channel] if channel < len(labels) else ("", "")
@@ -129,7 +174,8 @@ def load_session_metrics(directory: Path, session: dict) -> dict:
                     "name": stream["name"],
                     "type": stream["type"],
                     "nominal_srate": rate,
+                    **({"input_window_seconds": window} if input_events else {}),
                     "channels": channels,
                 }
             )
-    return {"duration_seconds": duration, "streams": streams}
+    return {"duration_seconds": duration, "streams": streams, "markers": markers}

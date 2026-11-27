@@ -219,7 +219,7 @@ def test_missing_labrecorder_is_reported_without_a_generic_connection_error(tmp_
     app = create_app(tmp_path)
     session = app.state.store.create("Missing recorder")
 
-    def unavailable(*_):
+    def unavailable(*_, **_options):
         raise XDFUnavailable("Install LabRecorderCLI")
 
     monkeypatch.setattr(app.state.recorder, "start", unavailable)

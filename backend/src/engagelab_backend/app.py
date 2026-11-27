@@ -3,18 +3,23 @@
 import asyncio
 from contextlib import asynccontextmanager
 from pathlib import Path
+from typing import Annotated
 from uuid import UUID
 
 from engagelab_pipeline.lsl import LSLUnavailable, discover
 from engagelab_pipeline.recorder import Recorder, RecordingConflict
 from engagelab_pipeline.session_metrics import load_session_metrics
+from engagelab_pipeline.sources.input_activity import InputCaptureError, run_input_activity
+from engagelab_pipeline.sources.managed import Publisher
+from engagelab_pipeline.sources.screen import ScreenConfig, run_screen
 from engagelab_pipeline.sources.video_control import VideoCaptureError
+from engagelab_pipeline.sources.webcam import WebcamConfig, run_webcam
 from engagelab_pipeline.storage import SessionStore
 from engagelab_pipeline.video_timing import load_video_timing
 from engagelab_pipeline.xdf import XDFUnavailable
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.responses import FileResponse, StreamingResponse
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, HttpUrl
 from starlette.concurrency import run_in_threadpool
 
 
@@ -23,12 +28,57 @@ class NewSession(BaseModel):
 
     name: str = Field(min_length=1, max_length=120)
     game: str = Field(default="", max_length=120)
+    participant_id: str = Field(default="", max_length=120)
+    game_id: str = Field(default="", max_length=120)
+    game_url: HttpUrl | None = None
+    input_window_seconds: float = Field(default=1, ge=0.1, le=3600)
+
+
+class ScreenTemplate(BaseModel):
+    """Settings for a locally managed screen publisher."""
+
+    monitor: int = 1
+    fps: float = 30
+    max_width: int = 1280
+    crf: int = 23
+
+
+class WebcamTemplate(BaseModel):
+    """Settings for a locally managed webcam publisher."""
+
+    device: int = 0
+    fps: float = 30
+    width: int = 1280
+    height: int = 720
+    crf: int = 23
 
 
 class StartRecording(BaseModel):
-    """Carry the LSL stream UIDs selected for recording."""
+    """Select discovered LSL streams and local publisher templates."""
 
-    stream_uids: list[str] = Field(min_length=1, max_length=32)
+    stream_uids: list[str] = Field(default_factory=list, max_length=32)
+    input_activity: bool = False
+    screen: ScreenTemplate | None = None
+    webcam: WebcamTemplate | None = None
+
+    def publishers(self, data_dir: Path) -> tuple[Publisher, ...]:
+        """Bind the configured local publishers to the session data directory."""
+        publishers: list[Publisher] = []
+        if self.input_activity:
+            publishers.append(run_input_activity)
+        if self.screen:
+            screen_config = ScreenConfig(**self.screen.model_dump(), data_dir=data_dir)
+            publishers.append(lambda stop, ready: run_screen(stop, screen_config, ready))
+        if self.webcam:
+            webcam_config = WebcamConfig(**self.webcam.model_dump(), data_dir=data_dir)
+            publishers.append(lambda stop, ready: run_webcam(stop, webcam_config, ready))
+        return tuple(publishers)
+
+
+class SessionMarker(BaseModel):
+    """Carry the label selected by the experimenter."""
+
+    label: str = Field(min_length=1, max_length=40)
 
 
 def create_app(data_dir: Path | None = None) -> FastAPI:
@@ -68,7 +118,7 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
     def create_session(body: NewSession):
         """Create a session record before capture starts."""
         try:
-            return store.create(body.name, body.game)
+            return store.create(**body.model_dump(mode="json"))
         except ValueError as exc:
             raise HTTPException(422, str(exc)) from exc
 
@@ -102,7 +152,12 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
     def start(session_id: UUID, body: StartRecording):
         """Start recording the selected LSL streams for the given session."""
         try:
-            return recorder.start(str(session_id), body.stream_uids)
+            publishers = body.publishers(store.root)
+            if not body.stream_uids and not publishers:
+                raise HTTPException(422, "Select at least one source")
+            return recorder.start(str(session_id), body.stream_uids, publishers=publishers)
+        except HTTPException:
+            raise
         except FileNotFoundError as exc:
             raise HTTPException(404, "Session not found") from exc
         except RecordingConflict as exc:
@@ -111,12 +166,22 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
             raise HTTPException(503, str(exc)) from exc
         except ValueError as exc:
             raise HTTPException(400, str(exc)) from exc
-        except VideoCaptureError as exc:
+        except (VideoCaptureError, InputCaptureError) as exc:
             raise HTTPException(503, str(exc)) from exc
         except XDFUnavailable as exc:
             raise HTTPException(503, str(exc)) from exc
         except Exception as exc:
             raise HTTPException(503, "Could not connect to all selected LSL streams") from exc
+
+    @app.post("/api/sessions/{session_id}/markers")
+    def mark_session(session_id: UUID, body: SessionMarker):
+        """Write an experimenter marker into the active XDF recording."""
+        try:
+            return recorder.mark(str(session_id), body.label)
+        except RecordingConflict as exc:
+            raise HTTPException(409, str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(422, str(exc)) from exc
 
     @app.get("/api/sessions/{session_id}/streams/{stream_index}/preview")
     async def preview(session_id: UUID, stream_index: int, request: Request):
@@ -208,7 +273,10 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
         )
 
     @app.get("/api/sessions/{session_id}/metrics")
-    def session_metrics(session_id: UUID):
+    def session_metrics(
+        session_id: UUID,
+        input_window_seconds: Annotated[float | None, Query(ge=0.1, le=3600)] = None,
+    ):
         """Return saved numeric channels on the shared session timeline."""
         try:
             saved = store.get(str(session_id))
@@ -220,7 +288,7 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
         if directory.resolve().parent != store.root.resolve():
             raise HTTPException(404, "Session not found")
         try:
-            return load_session_metrics(directory, saved)
+            return load_session_metrics(directory, saved, input_window_seconds)
         except FileNotFoundError as exc:
             raise HTTPException(404, "Recording data could not be found") from exc
         except (KeyError, TypeError, ValueError, OSError) as exc:

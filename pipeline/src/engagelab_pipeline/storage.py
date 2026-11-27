@@ -40,7 +40,16 @@ class SessionStore:
             raise ValueError("Invalid session ID")
         return self.root / session_id
 
-    def create(self, name: str, game: str = "") -> dict:
+    def create(
+        self,
+        name: str,
+        game: str = "",
+        *,
+        participant_id: str = "",
+        game_id: str = "",
+        game_url: str | None = None,
+        input_window_seconds: float = 1.0,
+    ) -> dict:
         """Create a session directory and save its initial metadata."""
         if not name.strip():
             raise ValueError("Session name cannot be empty")
@@ -49,6 +58,10 @@ class SessionStore:
             "id": str(uuid4()),
             "name": name.strip(),
             "game": game.strip(),
+            "participant_id": participant_id.strip(),
+            "game_id": game_id.strip(),
+            "game_url": game_url,
+            "input_window_seconds": input_window_seconds,
             "created_at": utc_now(),
             "status": "created",
             "streams": [],

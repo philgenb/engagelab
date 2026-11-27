@@ -165,7 +165,7 @@ class WebcamService(VideoService):
                 self.stop(self.session_id)
 
 
-def run_webcam(stop: threading.Event, config: WebcamConfig) -> None:
+def run_webcam(stop: threading.Event, config: WebcamConfig, ready=None) -> None:
     """Run the webcam outlet and control server until the stop event is set."""
     cv2, image_module = capture_dependencies()
     lsl = load_lsl()
@@ -175,6 +175,8 @@ def run_webcam(stop: threading.Event, config: WebcamConfig) -> None:
         server.start()
         info = create_stream_info(lsl, config, server)
         outlet = lsl.StreamOutlet(info, chunk_size=1, max_buffered=60)
+        if ready:
+            ready(outlet.get_info().uid())
         print(
             f"Webcam source available: camera {config.device}, "
             f"{config.width} x {config.height}, target {config.fps:g} fps. "
