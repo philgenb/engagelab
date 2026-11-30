@@ -1,17 +1,17 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import type { ReactNode } from "react";
 import { ArrowDownToLine, LoaderCircle, Maximize, Pause, Play, RefreshCw, TriangleAlert, Video } from "lucide-react";
+import { useAnalysisTimeline } from "./AnalysisTimeline";
 import { request } from "./api";
 import { Badge, EmptyState, formatDuration } from "./components";
+import { RawInputEvents } from "./RawInputEvents";
 import type { Session, Stream } from "./types";
 import { SynchronizedPlayback, videoTarget } from "./videoPlayback";
 import type { VideoTiming } from "./videoPlayback";
 import { VideoLayout } from "./VideoLayout";
 import { formatTimelineTime } from "./metricTimeline";
-import type { TimelinePosition } from "./metricTimeline";
 
 type VideoSource = { stream: Stream; index: number; base: string };
-type RenderTimeline = (position: TimelinePosition) => ReactNode;
+type PlaybackView = "analysis" | "raw-events";
 
 function LivePreview({ url, source }: { url: string; source: string }) {
   const [attempt, setAttempt] = useState(0);
@@ -31,8 +31,8 @@ function LivePreview({ url, source }: { url: string; source: string }) {
   </div>;
 }
 
-function RecordedStage({ session, sources, renderTimeline }: {
-  session: Session; sources: VideoSource[]; renderTimeline?: RenderTimeline;
+function RecordedStage({ session, sources, view }: {
+  session: Session; sources: VideoSource[]; view?: PlaybackView;
 }) {
   const [timings, setTimings] = useState<Record<number, VideoTiming> | null>(null);
   const [error, setError] = useState("");
@@ -90,12 +90,28 @@ function RecordedStage({ session, sources, renderTimeline }: {
   }, [playing, engine]);
   const ready = duration > 0 && !!engine && available.every((source) =>
     (media.current.get(source.index)?.readyState || 0) >= 2);
+  useEffect(() => {
+    if ((!ready && !playing) || error) return;
+    const handleSpace = (event: KeyboardEvent) => {
+      if (event.code !== "Space" || event.defaultPrevented || event.isComposing ||
+        event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+      if (event.target instanceof Element && event.target.closest(
+        "button, input, select, textarea, a[href], [contenteditable]:not([contenteditable='false'])",
+      )) return;
+      event.preventDefault();
+      if (!event.repeat) setPlaying((value) => !value);
+    };
+    document.addEventListener("keydown", handleSpace);
+    return () => document.removeEventListener("keydown", handleSpace);
+  }, [ready, playing, error]);
   function seek(value: number) {
     const next = Math.max(0, Math.min(value, duration));
     cursor.current = next;
     engine?.seek(next);
     setTime(next);
   }
+  const position = { duration, time, seek };
+  const analysis = useAnalysisTimeline(view === "analysis" ? session.id : undefined, position);
   function video(source: VideoSource) {
     if (source.stream.video_status !== "ready") return <div className="source-unavailable">
       <TriangleAlert size={20} /><span>{source.stream.video_error || "No video available"}</span></div>;
@@ -112,18 +128,19 @@ function RecordedStage({ session, sources, renderTimeline }: {
     </>;
   }
   const hasVideo = available.length > 0;
-  const displayTime = renderTimeline ? (seconds: number) => formatTimelineTime(seconds, 2) : formatDuration;
-  return <div className={`recorded-stage${renderTimeline ? " analysis-workspace" : ""}${renderTimeline && hasVideo ? " analysis-with-video" : ""}`}>
+  const displayTime = view ? (seconds: number) => formatTimelineTime(seconds, 2) : formatDuration;
+  return <div className={`recorded-stage${view ? " analysis-workspace" : ""}${view && hasVideo ? " analysis-with-video" : ""}${view === "analysis" ? " analysis-review" : ""}`}>
+    {analysis?.controls}
     <div className="session-player">
       {hasVideo && <VideoLayout sources={sources} render={video} />}
       <div className="playback-controls">
-        <button className="icon-button playback-toggle" aria-label={playing ? "Pause session" : "Play session"}
+        <button className="icon-button playback-toggle" aria-label={playing ? "Pause session" : "Play session"} aria-keyshortcuts="Space"
           disabled={!ready || !!error} onClick={() => setPlaying((value) => !value)}>
           {playing ? <Pause size={20} /> : <Play size={20} />}</button>
         <span className="mono playback-time">{displayTime(time)} / {displayTime(duration)}</span>
         <input className="session-seek" type="range" aria-label="Session playback position" min={0}
           max={duration} step={0.01} value={time}
-          disabled={renderTimeline ? !duration : !ready || !!error}
+          disabled={view ? !duration : !ready || !!error}
           aria-valuetext={`${time.toFixed(2)} seconds into the session`}
           onChange={(event) => seek(Number(event.target.value))} />
         <select aria-label="Session playback speed" value={rate} onChange={(event) => setRate(Number(event.target.value))}>
@@ -135,11 +152,12 @@ function RecordedStage({ session, sources, renderTimeline }: {
         : hasVideo && (!ready || buffering) && <div className="panel-footnote" role="status"><LoaderCircle size={14} className="spin" />
           {buffering ? "Buffering recording…" : "Loading recording…"}</div>}
     </div>
-    {renderTimeline?.({ duration, time, seek })}
+    {analysis?.timeline}
+    {view === "raw-events" && <RawInputEvents sessionId={session.id} position={position} />}
   </div>;
 }
 
-export function SessionVideos({ session, renderTimeline }: { session: Session; renderTimeline?: RenderTimeline }) {
+export function SessionVideos({ session, view }: { session: Session; view?: PlaybackView }) {
   const active = session.status === "recording";
   const sources = useMemo(() => session.streams.map((stream, index) => ({
     stream, index, base: `/api/sessions/${encodeURIComponent(session.id)}/streams/${index}`,
@@ -147,7 +165,7 @@ export function SessionVideos({ session, renderTimeline }: { session: Session; r
     .sort((a, b) => Number(/webcam/i.test(a.stream.type)) - Number(/webcam/i.test(b.stream.type))),
   [session.id, session.streams]);
   const panel = useRef<HTMLElement>(null);
-  if (!sources.length && !renderTimeline) return null;
+  if (!sources.length && !view) return null;
   const webcam = sources.length > 0 && /webcam/i.test(sources[0].stream.type);
   const title = sources.length === 0 ? "Session playback" : active
     ? webcam ? "Live webcam" : "Live gameplay"
@@ -162,8 +180,8 @@ export function SessionVideos({ session, renderTimeline }: { session: Session; r
       </div>}
     </div>
     {active ? <VideoLayout sources={sources} render={(source) => <LivePreview url={`${source.base}/preview`} source={source.stream.name} />} />
-      : renderTimeline || sources.some(({ stream }) => stream.video_status === "ready")
-        ? <RecordedStage key={session.id} session={session} sources={sources} renderTimeline={renderTimeline} />
+      : view || sources.some(({ stream }) => stream.video_status === "ready")
+        ? <RecordedStage key={session.id} session={session} sources={sources} view={view} />
         : <EmptyState title="No video frames saved" description={sources.find(({ stream }) => stream.video_error)?.stream.video_error || "No finalized video is available."} />}
     {sources.filter(({ stream }) => stream.video_warning).map(({ stream }) => <div className="alert" role="alert" key={stream.uid}><TriangleAlert size={16} />{stream.video_warning}</div>)}
     {active ? <div className="panel-footnote"><Video size={14} />The MP4 records at the configured capture rate. Preview quality is reduced to limit load.</div>

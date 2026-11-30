@@ -6,7 +6,6 @@ import {
   Square, Trash2, TriangleAlert, X,
 } from "lucide-react";
 import { request } from "./api";
-import { AnalysisTimeline } from "./AnalysisTimeline";
 import { ExperimentMarkers } from "./ExperimentMarkers";
 import { LiveStreams } from "./LiveStreams";
 import brandMark from "./assets/engagelab-mark.png";
@@ -15,7 +14,6 @@ import {
   SessionsTable, StatusBadge, StreamIcon,
 } from "./components";
 import type { Session } from "./types";
-import { RawInputEvents } from "./RawInputEvents";
 import { SourceTemplates } from "./SourceTemplates";
 import { useRecorder } from "./useRecorder";
 import { SessionVideos } from "./VideoPanels";
@@ -379,8 +377,7 @@ function SessionDetails({ id, live, tab }: { id: string; live: Session | null; t
       <Metric label="Recorded sources" value={String(session.streams.length)} note="With individual stream metadata" />
       <Metric label="Saved samples" value={samples.toLocaleString()} note="Across all recorded sources" /></div>}
     <div className={`panel-stack session-videos${showRawEvents ? " raw-events-view" : ""}`}><SessionVideos session={session}
-      renderTimeline={showAnalysis ? (position) => <AnalysisTimeline sessionId={session.id} position={position} />
-        : showRawEvents ? (position) => <RawInputEvents sessionId={session.id} position={position} /> : undefined} /></div>
+      view={showAnalysis ? "analysis" : showRawEvents ? "raw-events" : undefined} /></div>
     {showOverview && <section className="panel"><div className="panel-heading"><h2>Recorded data sources</h2><Badge tone={session.status === "completed" ? "positive" : "neutral"}>{session.status === "completed" ? "Saved locally" : session.status}</Badge></div>
       {session.streams.length ? <div className="detail-source-grid">{session.streams.map((stream) => <section className="detail-source" key={stream.uid}>
         <div className="detail-source-title"><span className="source-icon"><StreamIcon stream={stream} /></span><div><h3>{stream.name}</h3><span>{stream.type}</span></div></div>

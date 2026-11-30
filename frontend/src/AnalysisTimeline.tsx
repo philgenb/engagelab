@@ -123,19 +123,10 @@ function Track({ channel, rate, color, start, end, time, hover, onHover, seek }:
   </div>;
 }
 
-function Timeline({ streams, markers, duration, time, seek }: TimelinePosition & {
-  streams: MetricStream[]; markers: SessionMarker[];
+function Timeline({ streams, markers, start, end, hidden, hover, onHover, time, seek }: Pick<TimelinePosition, "time" | "seek"> & {
+  streams: MetricStream[]; markers: SessionMarker[]; start: number; end: number;
+  hidden: string[]; hover: number | null; onHover: (seconds: number | null) => void;
 }) {
-  const [zoom, setZoom] = useState(0);
-  const [hidden, setHidden] = useState<string[]>([]);
-  const [hover, setHover] = useState<number | null>(null);
-  const { start, end } = timelineWindow(duration, time, zoom);
-  const jumpWindow = (direction: number) => {
-    setHover(null);
-    const width = end - start;
-    const next = direction < 0 ? Math.ceil(start / width) - 1 : Math.floor(start / width) + 1;
-    seek(Math.max(0, Math.min(duration, next * width)));
-  };
   const hiddenCount = streams.filter((stream) => hidden.includes(stream.uid)).length;
   return <div className="metric-timeline">
     <div className="analysis-heading">
@@ -143,29 +134,6 @@ function Timeline({ streams, markers, duration, time, seek }: TimelinePosition &
       <output className="analysis-time mono" aria-live="off" aria-label={hover == null ? "Session time" : "Hovered time"}>
         {formatTimelineTime(hover ?? time, 2)}
       </output>
-    </div>
-    <div className="analysis-toolbar">
-      <div className="metric-filters" role="group" aria-label="Visible data sources">
-        {streams.map((stream) => <label key={stream.uid}>
-          <input type="checkbox" checked={!hidden.includes(stream.uid)} onChange={(event) => {
-            setHover(null);
-            setHidden(event.target.checked ? hidden.filter((uid) => uid !== stream.uid) : [...hidden, stream.uid]);
-          }} />{stream.name}
-        </label>)}
-      </div>
-      <div className="timeline-zoom">
-        <button className="icon-button" type="button" aria-label="Previous time window"
-          disabled={!zoom || start === 0} onClick={() => jumpWindow(-1)}><ChevronLeft size={16} /></button>
-        <select aria-label="Timeline zoom" value={zoom} onChange={(event) => {
-          setHover(null); setZoom(Number(event.target.value));
-        }}>
-          <option value={0}>Full session</option>
-          {[60, 30, 10, 5, 2, 1].filter((seconds) => seconds < duration).map((seconds) =>
-            <option key={seconds} value={seconds}>{seconds} s window</option>)}
-        </select>
-        <button className="icon-button" type="button" aria-label="Next time window"
-          disabled={!zoom || end === duration} onClick={() => jumpWindow(1)}><ChevronRight size={16} /></button>
-      </div>
     </div>
     <div className="timeline-grid" aria-hidden="true"><span />
       <div className="timeline-ruler mono">{[0, 0.25, 0.5, 0.75, 1].map((fraction) =>
@@ -185,19 +153,23 @@ function Timeline({ streams, markers, duration, time, seek }: TimelinePosition &
             {streams.length > 1 && <h3 className="metric-source-name">{stream.name}</h3>}
             {stream.channels.map((channel) => <Track key={channel.index} channel={channel} rate={stream.nominal_srate}
               color={colors[(index + channel.index) % colors.length]} start={start} end={end} time={time}
-              hover={hover} onHover={setHover} seek={seek} />)}
+              hover={hover} onHover={onHover} seek={seek} />)}
           </section>)}
       </>)}
   </div>;
 }
 
-export function AnalysisTimeline({ sessionId, position }: { sessionId: string; position: TimelinePosition }) {
+export function useAnalysisTimeline(sessionId: string | undefined, position: TimelinePosition) {
   const [metrics, setMetrics] = useState<SessionMetrics | null>(null);
   const [error, setError] = useState("");
   const [attempt, setAttempt] = useState(0);
   const [windowSeconds, setWindowSeconds] = useState<number>();
   const [showRawInput, setShowRawInput] = useState(false);
+  const [zoom, setZoom] = useState(0);
+  const [hidden, setHidden] = useState<string[]>([]);
+  const [hover, setHover] = useState<number | null>(null);
   useEffect(() => {
+    if (!sessionId) return;
     const controller = new AbortController();
     setError("");
     const query = new URLSearchParams();
@@ -210,48 +182,79 @@ export function AnalysisTimeline({ sessionId, position }: { sessionId: string; p
       });
     return () => controller.abort();
   }, [sessionId, attempt, windowSeconds, showRawInput]);
+  if (!sessionId) return null;
   const errorAlert = error && <div className="alert analysis-status" role="alert"><TriangleAlert size={16} />
     <span>{error}</span><button className="text-button" onClick={() => setAttempt((value) => value + 1)}>Retry metrics</button></div>;
-  if (!metrics) return errorAlert ||
-    <div className="analysis-status loading-state" role="status"><LoaderCircle className="spin" />Loading recorded metrics…</div>;
+  if (!metrics) return { timeline: errorAlert ||
+    <div className="analysis-status loading-state" role="status"><LoaderCircle className="spin" />Loading recorded metrics…</div> };
   const inputStreams = metrics.streams.filter((stream) => stream.input_window_seconds !== undefined);
   const savedWindow = inputStreams[0]?.input_window_seconds;
   const visibleStreams = showRawInput ? metrics.streams.map((stream) => {
     if (!stream.raw_input_channels) return stream;
     return { ...stream, channels: [...stream.channels, ...stream.raw_input_channels] };
   }) : metrics.streams;
-  if (!metrics.streams.length && !metrics.markers.length) return <EmptyState title="No recorded metrics"
-    description="Record a source with numeric measurements, such as Input Activity, to see it here." />;
-  return <div className="analysis-data">
-    {!!metrics.markers.length && <section className="analysis-options">
-      <h2>Session markers</h2>
-      <div className="experiment-markers">
+  if (!metrics.streams.length && !metrics.markers.length) return { timeline: <EmptyState title="No recorded metrics"
+    description="Record a source with numeric measurements, such as Input Activity, to see it here." /> };
+  const duration = metrics.duration_seconds;
+  const { start, end } = timelineWindow(duration, position.time, zoom);
+  const jumpWindow = (direction: number) => {
+    setHover(null);
+    const width = end - start;
+    const next = direction < 0 ? Math.ceil(start / width) - 1 : Math.floor(start / width) + 1;
+    position.seek(Math.max(0, Math.min(duration, next * width)));
+  };
+  const controls = <div className="analysis-controls">
+    {duration > 0 && <div className="analysis-toolbar">
+      <div className="metric-filters" role="group" aria-label="Visible data sources">
+        {visibleStreams.map((stream) => <label key={stream.uid}>
+          <input type="checkbox" checked={!hidden.includes(stream.uid)} onChange={(event) => {
+            setHover(null);
+            setHidden(event.target.checked ? hidden.filter((uid) => uid !== stream.uid) : [...hidden, stream.uid]);
+          }} />{stream.name}
+        </label>)}
+      </div>
+      <div className="timeline-zoom">
+        <button className="icon-button" type="button" aria-label="Previous time window"
+          disabled={!zoom || start === 0} onClick={() => jumpWindow(-1)}><ChevronLeft size={16} /></button>
+        <select aria-label="Timeline zoom" value={zoom} onChange={(event) => {
+          setHover(null); setZoom(Number(event.target.value));
+        }}>
+          <option value={0}>Full session</option>
+          {[60, 30, 10, 5, 2, 1].filter((seconds) => seconds < duration).map((seconds) =>
+            <option key={seconds} value={seconds}>{seconds} s window</option>)}
+        </select>
+        <button className="icon-button" type="button" aria-label="Next time window"
+          disabled={!zoom || end === duration} onClick={() => jumpWindow(1)}><ChevronRight size={16} /></button>
+      </div>
+    </div>}
+    {savedWindow !== undefined && <div className="input-display" role="group" aria-label="Input Activity">
+      <button type="button" className="button button-secondary button-small raw-events-toggle" aria-pressed={showRawInput}
+        onClick={() => setShowRawInput((visible) => !visible)}>Show raw events</button>
+      <form className="input-window" onSubmit={(event) => {
+        event.preventDefault();
+        setWindowSeconds(Number(new FormData(event.currentTarget).get("input-window")));
+      }}>
+        <label>Sum input events every
+          <input name="input-window" type="number" defaultValue={savedWindow} min={0.1} max={3600}
+            step="any" required /> seconds
+        </label>
+        <button type="submit" className="button button-secondary button-small">Apply</button>
+      </form>
+    </div>}
+    {!!metrics.markers.length && <div className="experiment-markers" role="group" aria-label="Session markers">
         {metrics.markers.map((marker, index) => <button
           className={`button button-secondary button-small analysis-marker-button phase-${marker.label.split("_")[0]}`}
           key={index} type="button" onClick={() => position.seek(marker.seconds)}>
           {markerLabel(marker.label)} <span className="mono">{formatTimelineTime(marker.seconds, 1)}</span>
         </button>)}
-      </div>
-    </section>}
-    {!!inputStreams.length && <div className="analysis-options input-display">
-      <h2>Input Activity</h2>
-      <button type="button" className="button button-secondary button-small raw-events-toggle" aria-pressed={showRawInput}
-        onClick={() => setShowRawInput((visible) => !visible)}>Show raw events</button>
     </div>}
     {errorAlert}
     {!error && showRawInput && inputStreams.some((stream) => stream.raw_input_channels === undefined) &&
       <p role="status">Loading raw input events…</p>}
-    {savedWindow !== undefined && <form className="analysis-options input-window" onSubmit={(event) => {
-      event.preventDefault();
-      setWindowSeconds(Number(new FormData(event.currentTarget).get("input-window")));
-    }}>
-      <label>Sum input events every
-        <input name="input-window" type="number" defaultValue={savedWindow} min={0.1} max={3600}
-          step="any" required /> seconds
-      </label>
-      <button type="submit" className="button button-secondary button-small">Apply</button>
-    </form>}
-    {metrics.duration_seconds > 0 &&
-      <Timeline streams={visibleStreams} markers={metrics.markers} {...position} duration={metrics.duration_seconds} />}
   </div>;
+  return {
+    controls,
+    timeline: duration > 0 && <Timeline streams={visibleStreams} markers={metrics.markers} start={start} end={end}
+      time={position.time} seek={position.seek} hidden={hidden} hover={hover} onHover={setHover} />,
+  };
 }
