@@ -378,7 +378,7 @@ function SessionDetails({ id, live, tab }: { id: string; live: Session | null; t
     {showOverview && <div className="recording-metrics detail-metrics"><Metric label="Duration" value={formatDuration(session.duration_seconds)} note="Total recording time" />
       <Metric label="Recorded sources" value={String(session.streams.length)} note="With individual stream metadata" />
       <Metric label="Saved samples" value={samples.toLocaleString()} note="Across all recorded sources" /></div>}
-    <div className="panel-stack session-videos"><SessionVideos session={session}
+    <div className={`panel-stack session-videos${showRawEvents ? " raw-events-view" : ""}`}><SessionVideos session={session}
       renderTimeline={showAnalysis ? (position) => <AnalysisTimeline sessionId={session.id} position={position} />
         : showRawEvents ? (position) => <RawInputEvents sessionId={session.id} position={position} /> : undefined} /></div>
     {showOverview && <section className="panel"><div className="panel-heading"><h2>Recorded data sources</h2><Badge tone={session.status === "completed" ? "positive" : "neutral"}>{session.status === "completed" ? "Saved locally" : session.status}</Badge></div>
