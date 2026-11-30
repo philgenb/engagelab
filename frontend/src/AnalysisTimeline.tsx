@@ -1,10 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import type { MouseEvent, PointerEvent, ReactNode } from "react";
+import type { CSSProperties, MouseEvent, PointerEvent, ReactNode } from "react";
 import { ChevronLeft, ChevronRight, GripVertical, LoaderCircle, TriangleAlert } from "lucide-react";
 import { request } from "./api";
 import { EmptyState } from "./components";
 import { markerLabel } from "./ExperimentMarkers";
-import { eventPlot, formatTimelineTime, metricPlot, moveTimelineTrack, nearestReading, phaseIntervals, timelineWindow } from "./metricTimeline";
+import {
+  clampTrackHeight, COMPACT_TRACK_HEIGHT, eventPlot, formatTimelineTime, MAX_TRACK_HEIGHT,
+  metricPlot, moveTimelineTrack, nearestReading, phaseIntervals, timelineWindow,
+} from "./metricTimeline";
 import type { MetricChannel, MetricStream, SessionMetrics, TimelinePosition, TrackInsertion } from "./metricTimeline";
 import type { SessionMarker } from "./types";
 
@@ -55,8 +58,9 @@ function PhaseTrack({ phase, title, markers, start, end, time, seek }: {
   </div>;
 }
 
-function Track({ channel, source, handle, rate, color, start, end, time, hover, onHover, seek }: {
+function Track({ channel, source, handle, rate, color, height, onResize, start, end, time, hover, onHover, seek }: {
   channel: MetricChannel; source?: string; handle?: ReactNode; rate: number; color: string;
+  height: number; onResize: (height: number) => void;
   start: number; end: number; time: number; hover: number | null;
   onHover: (seconds: number | null) => void; seek: (seconds: number) => void;
 }) {
@@ -65,6 +69,14 @@ function Track({ channel, source, handle, rate, color, start, end, time, hover, 
     : metricPlot(channel.points, start, end),
   [channel.event_plot, channel.points, start, end]);
   const label = channelLabel(channel.label);
+  const resize = useRef<{ pointerId: number; startY: number; height: number } | null>(null);
+  const [draftHeight, setDraftHeight] = useState<number>();
+  const plotHeight = draftHeight ?? height;
+  const clearResize = (event: PointerEvent<HTMLDivElement>) => {
+    if (resize.current?.pointerId !== event.pointerId) return;
+    resize.current = null;
+    setDraftHeight(undefined);
+  };
   const position = (seconds: number) => (seconds - start) / (end - start) * 100;
   const nearest = channel.event_plot ? undefined : nearestReading(channel.points, hover ?? time, rate);
   const reading = nearest?.[1];
@@ -86,7 +98,7 @@ function Track({ channel, source, handle, rate, color, start, end, time, hover, 
     }
     seek(seconds);
   };
-  return <div className="timeline-grid metric-track">
+  return <div className="timeline-grid metric-track" style={{ "--metric-plot-height": `${plotHeight}px` } as CSSProperties}>
     <div className="metric-track-label">
       {handle}
       <div className="metric-track-details">
@@ -121,6 +133,39 @@ function Track({ channel, source, handle, rate, color, start, end, time, hover, 
       {nearest && reading != null && hasScale && nearest[0] >= start && nearest[0] <= end &&
         <span className="metric-point" style={{ left: `${position(nearest[0])}%`, top: `${plot.y(reading)}%`, background: color }} />}
     </div>
+    <div className="metric-height-grip" role="slider" tabIndex={0}
+      aria-label={`Height of ${label}${source ? ` (${source})` : ""}`} aria-orientation="vertical"
+      aria-valuemin={COMPACT_TRACK_HEIGHT} aria-valuemax={MAX_TRACK_HEIGHT} aria-valuenow={plotHeight}
+      aria-valuetext={`${plotHeight} pixels`} title="Drag to resize or double-click to reset"
+      onPointerDown={(event) => {
+        if (!event.isPrimary || event.button !== 0) return;
+        resize.current = { pointerId: event.pointerId, startY: event.pageY, height };
+        event.currentTarget.setPointerCapture(event.pointerId);
+        onHover(null);
+      }} onPointerMove={(event) => {
+        const current = resize.current;
+        if (current?.pointerId === event.pointerId) {
+          setDraftHeight(clampTrackHeight(current.height + event.pageY - current.startY));
+        }
+      }} onPointerUp={(event) => {
+        const current = resize.current;
+        if (current?.pointerId !== event.pointerId) return;
+        onResize(clampTrackHeight(current.height + event.pageY - current.startY));
+        clearResize(event);
+      }} onPointerCancel={clearResize} onLostPointerCapture={clearResize}
+      onDoubleClick={() => onResize(COMPACT_TRACK_HEIGHT)}
+      onKeyDown={(event) => {
+        let next: number;
+        switch (event.key) {
+          case "ArrowUp": next = height + 12; break;
+          case "ArrowDown": next = height - 12; break;
+          case "Home": next = COMPACT_TRACK_HEIGHT; break;
+          case "End": next = MAX_TRACK_HEIGHT; break;
+          default: return;
+        }
+        event.preventDefault();
+        onResize(clampTrackHeight(next));
+      }} />
   </div>;
 }
 
@@ -134,12 +179,25 @@ function readTrackOrder(key: string): string[] {
   return [];
 }
 
+function readTrackHeights(key: string): Record<string, number> {
+  try {
+    const saved: unknown = JSON.parse(localStorage.getItem(key) ?? "{}");
+    if (saved && typeof saved === "object" && !Array.isArray(saved)) {
+      return Object.fromEntries(Object.entries(saved).flatMap(([id, height]) =>
+        typeof height === "number" && Number.isFinite(height) ? [[id, clampTrackHeight(height)]] : []));
+    }
+  } catch { /* The compact height works without storage. */ }
+  return {};
+}
+
 function Timeline({ sessionId, streams, markers, start, end, hidden, hover, onHover, time, seek }: Pick<TimelinePosition, "time" | "seek"> & {
   sessionId: string; streams: MetricStream[]; markers: SessionMarker[]; start: number; end: number;
   hidden: string[]; hover: number | null; onHover: (seconds: number | null) => void;
 }) {
   const storageKey = `engagelab.track-order.v1:${sessionId}`;
+  const heightKey = `engagelab.track-heights.v1:${sessionId}`;
   const [savedOrder, setSavedOrder] = useState(() => readTrackOrder(storageKey));
+  const [heights, setHeights] = useState(() => readTrackHeights(heightKey));
   const [announcement, setAnnouncement] = useState("");
   const [drag, setDrag] = useState<{ id: string; drop: TrackDrop | null } | null>(null);
   const list = useRef<HTMLDivElement>(null);
@@ -153,6 +211,13 @@ function Timeline({ sessionId, streams, markers, start, end, hidden, hover, onHo
     const track = tracks.get(id);
     return track && !hidden.includes(track.stream.uid) ? [{ id, ...track }] : [];
   });
+  const saveHeight = (id: string, height: number) => {
+    if (height === (heights[id] ?? COMPACT_TRACK_HEIGHT)) return;
+    const next = { ...heights, [id]: height };
+    if (height === COMPACT_TRACK_HEIGHT) delete next[id];
+    setHeights(next);
+    try { localStorage.setItem(heightKey, JSON.stringify(next)); } catch { /* Keep the in-memory height. */ }
+  };
   const move = (id: string, { target, insertion }: TrackDrop) => {
     const next = moveTimelineTrack(order, id, target, insertion);
     if (next.every((key, index) => key === order[index])) return;
@@ -219,6 +284,7 @@ function Timeline({ sessionId, streams, markers, start, end, hidden, hover, onHo
           data-dragging={drag?.id === id ? "true" : undefined}
           data-drop={drag?.drop?.target === id ? drag.drop.insertion : undefined}>
           <Track channel={channel} source={streams.length > 1 ? stream.name : undefined} rate={stream.nominal_srate}
+            height={heights[id] ?? COMPACT_TRACK_HEIGHT} onResize={(height) => saveHeight(id, height)}
             color={color} start={start} end={end} time={time} hover={hover} onHover={onHover} seek={seek}
             handle={visible.length > 1 && <button type="button" className="metric-grip"
               aria-label={`Reorder ${channelLabel(channel.label)} (${stream.name})`}

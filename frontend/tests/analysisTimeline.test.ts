@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { eventPlot, formatTimelineTime, metricPlot, moveTimelineTrack, nearestReading, phaseIntervals, timelineWindow } from "../src/metricTimeline.ts";
+import {
+  clampTrackHeight, COMPACT_TRACK_HEIGHT, eventPlot, formatTimelineTime, MAX_TRACK_HEIGHT,
+  metricPlot, moveTimelineTrack, nearestReading, phaseIntervals, timelineWindow,
+} from "../src/metricTimeline.ts";
 import type { MetricPoint } from "../src/metricTimeline.ts";
 
 test("zoom follows the shared cursor and stays within the session", () => {
@@ -53,4 +56,10 @@ test("reordering a visible track preserves tracks hidden by filters", () => {
   assert.deepEqual(moveTimelineTrack(order, "keys", "heart", "after"), ["raw", "clicks", "heart", "keys", "speed"]);
   assert.equal(moveTimelineTrack(order, "keys", "keys", "before"), order);
   assert.equal(moveTimelineTrack(order, "keys", "missing", "after"), order);
+});
+
+test("track resizing stays between compact height and the maximum", () => {
+  assert.equal(clampTrackHeight(-20), COMPACT_TRACK_HEIGHT);
+  assert.equal(clampTrackHeight(100.6), 101);
+  assert.equal(clampTrackHeight(900), MAX_TRACK_HEIGHT);
 });

@@ -104,7 +104,7 @@ function RecordedStage({ session, sources, view }: {
       if (event.code !== "Space" || event.defaultPrevented || event.isComposing ||
         event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
       if (event.target instanceof Element && event.target.closest(
-        "button, input, select, textarea, a[href], [contenteditable]:not([contenteditable='false'])",
+        "button, input, select, textarea, a[href], [role=slider], [contenteditable]:not([contenteditable='false'])",
       )) return;
       event.preventDefault();
       if (!event.repeat) setPlaying((value) => !value);

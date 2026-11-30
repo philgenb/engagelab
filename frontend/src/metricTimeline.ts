@@ -12,6 +12,12 @@ export type MetricStream = {
 export type SessionMetrics = { duration_seconds: number; streams: MetricStream[]; markers: SessionMarker[] };
 export type TimelinePosition = { duration: number; time: number; seek: (seconds: number) => void };
 export type TrackInsertion = "before" | "after";
+export const COMPACT_TRACK_HEIGHT = 38;
+export const MAX_TRACK_HEIGHT = 320;
+
+export function clampTrackHeight(height: number) {
+  return Math.min(MAX_TRACK_HEIGHT, Math.max(COMPACT_TRACK_HEIGHT, Math.round(height)));
+}
 
 export function moveTimelineTrack(order: string[], track: string, target: string, insertion: TrackInsertion) {
   if (track === target || !order.includes(track) || !order.includes(target)) return order;

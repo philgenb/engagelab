@@ -417,7 +417,7 @@ input[type="checkbox"] { accent-color: var(--accent); width: 17px; height: 17px;
 .analysis-review.analysis-with-video .playback-controls { padding-top: 4px; }
 .analysis-workspace:not(.analysis-with-video) .playback-controls { padding-top: 0; }
 .analysis-status { align-self: start; min-width: 0; }
-.metric-timeline { min-width: 0; --metric-label-width: clamp(112px, 16vw, 205px); --metric-scale-width: 40px; --metric-plot-height: 38px; }
+.metric-timeline { min-width: 0; --metric-label-width: clamp(112px, 16vw, 205px); --metric-scale-width: 40px; }
 .timeline-footer { display: flex; justify-content: flex-end; margin-top: 8px; }
 .analysis-time { border: 1px solid var(--border); border-radius: 6px; padding: 6px 9px; font-size: 13px; background: var(--bg); color: var(--accent); white-space: nowrap; }
 .analysis-controls { display: grid; gap: 8px; }
@@ -450,7 +450,7 @@ input[type="checkbox"] { accent-color: var(--accent); width: 17px; height: 17px;
 .metric-lane[data-drop]::after { content: ""; position: absolute; inset-inline: 0; height: 2px; background: var(--accent); pointer-events: none; z-index: 1; }
 .metric-lane[data-drop="before"]::after { top: -1px; }
 .metric-lane[data-drop="after"]::after { bottom: -1px; }
-.metric-track { align-items: center; padding: 8px 0; }
+.metric-track { position: relative; align-items: center; padding: 8px 0; }
 .metric-track-label, .metric-track-name, .metric-track-values { display: flex; align-items: center; gap: 4px; min-width: 0; }
 .metric-track-values { gap: 3px; white-space: nowrap; }
 .metric-track-details { flex: 1; min-width: 0; }
@@ -460,6 +460,9 @@ input[type="checkbox"] { accent-color: var(--accent); width: 17px; height: 17px;
 .metric-grip { display: grid; place-items: center; flex: none; width: 24px; height: 30px; padding: 0; border: 0; border-radius: 4px; background: transparent; color: var(--muted); cursor: grab; touch-action: none; user-select: none; }
 .metric-grip:hover, .metric-grip:focus-visible { background: var(--raised); color: var(--accent); }
 .metric-grip:active { cursor: grabbing; }
+.metric-height-grip { position: absolute; z-index: 1; inset-inline: 0; bottom: -6px; height: 12px; border-radius: 4px; cursor: ns-resize; touch-action: none; user-select: none; }
+.metric-height-grip:hover::after, .metric-height-grip:active::after { content: ""; position: absolute; inset-inline: 0; top: 50%; height: 2px; background: var(--accent); pointer-events: none; }
+.metric-height-grip:focus-visible { outline: 2px solid var(--accent); }
 .metric-swatch { width: 8px; height: 3px; border-radius: 2px; flex: none; }
 .metric-reading { font-size: 11px; color: var(--text); }
 .metric-peak { min-height: 18px; flex: 0 0 auto; max-width: 66%; background: var(--bg); color: var(--muted); border: 1px solid var(--border); border-radius: 4px; padding: 1px 4px; font-size: 9px; }
