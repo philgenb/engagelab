@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { eventPlot, formatTimelineTime, metricPlot, nearestReading, phaseIntervals, timelineWindow } from "../src/metricTimeline.ts";
+import { eventPlot, formatTimelineTime, metricPlot, moveTimelineTrack, nearestReading, phaseIntervals, timelineWindow } from "../src/metricTimeline.ts";
 import type { MetricPoint } from "../src/metricTimeline.ts";
 
 test("zoom follows the shared cursor and stays within the session", () => {
@@ -45,4 +45,12 @@ test("phase shading uses only paired start and end markers", () => {
   ];
   assert.deepEqual(phaseIntervals(markers, "baseline"), [[3, 5]]);
   assert.deepEqual(phaseIntervals(markers, "game"), [[5.5, 8]]);
+});
+
+test("reordering a visible track preserves tracks hidden by filters", () => {
+  const order = ["keys", "raw", "clicks", "heart", "speed"];
+  assert.deepEqual(moveTimelineTrack(order, "heart", "keys", "before"), ["heart", "keys", "raw", "clicks", "speed"]);
+  assert.deepEqual(moveTimelineTrack(order, "keys", "heart", "after"), ["raw", "clicks", "heart", "keys", "speed"]);
+  assert.equal(moveTimelineTrack(order, "keys", "keys", "before"), order);
+  assert.equal(moveTimelineTrack(order, "keys", "missing", "after"), order);
 });

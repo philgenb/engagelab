@@ -11,6 +11,14 @@ export type MetricStream = {
 };
 export type SessionMetrics = { duration_seconds: number; streams: MetricStream[]; markers: SessionMarker[] };
 export type TimelinePosition = { duration: number; time: number; seek: (seconds: number) => void };
+export type TrackInsertion = "before" | "after";
+
+export function moveTimelineTrack(order: string[], track: string, target: string, insertion: TrackInsertion) {
+  if (track === target || !order.includes(track) || !order.includes(target)) return order;
+  const next = order.filter((id) => id !== track);
+  next.splice(next.indexOf(target) + (insertion === "after" ? 1 : 0), 0, track);
+  return next;
+}
 
 export function formatTimelineTime(seconds: number, decimals = 0) {
   const scale = 10 ** decimals;

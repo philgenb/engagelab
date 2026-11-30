@@ -1,11 +1,11 @@
-import { useEffect, useMemo, useState } from "react";
-import type { MouseEvent, PointerEvent } from "react";
-import { ChevronLeft, ChevronRight, LoaderCircle, TriangleAlert } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import type { MouseEvent, PointerEvent, ReactNode } from "react";
+import { ChevronLeft, ChevronRight, GripVertical, LoaderCircle, TriangleAlert } from "lucide-react";
 import { request } from "./api";
 import { EmptyState } from "./components";
 import { markerLabel } from "./ExperimentMarkers";
-import { eventPlot, formatTimelineTime, metricPlot, nearestReading, phaseIntervals, timelineWindow } from "./metricTimeline";
-import type { MetricChannel, MetricStream, SessionMetrics, TimelinePosition } from "./metricTimeline";
+import { eventPlot, formatTimelineTime, metricPlot, moveTimelineTrack, nearestReading, phaseIntervals, timelineWindow } from "./metricTimeline";
+import type { MetricChannel, MetricStream, SessionMetrics, TimelinePosition, TrackInsertion } from "./metricTimeline";
 import type { SessionMarker } from "./types";
 
 const colors = ["#7edacd", "#91b8f5", "#d4b2ed", "#edc17e", "#f4a199"];
@@ -55,8 +55,8 @@ function PhaseTrack({ phase, title, markers, start, end, time, seek }: {
   </div>;
 }
 
-function Track({ channel, rate, color, start, end, time, hover, onHover, seek }: {
-  channel: MetricChannel; rate: number; color: string;
+function Track({ channel, source, handle, rate, color, start, end, time, hover, onHover, seek }: {
+  channel: MetricChannel; source?: string; handle?: ReactNode; rate: number; color: string;
   start: number; end: number; time: number; hover: number | null;
   onHover: (seconds: number | null) => void; seek: (seconds: number) => void;
 }) {
@@ -86,48 +86,119 @@ function Track({ channel, rate, color, start, end, time, hover, onHover, seek }:
     }
     seek(seconds);
   };
-  return <div className="metric-track">
-    <div className="metric-track-header">
-      <div className="metric-track-name"><span className="metric-swatch" style={{ background: color }} />
-        <h3>{label}</h3>{channel.unit && <small>{channel.unit}</small>}</div>
-      <div className="metric-track-values">
-        <span className="mono metric-reading" title={channel.event_plot ? undefined : "Sample nearest to the cursor"}>
-          {"eventCount" in plot ? `${plot.eventCount} in view` : reading != null ? formatValue(reading) : "No sample"}
-        </span>
-        {peak && <button className="metric-peak mono" type="button"
-          aria-label={`Jump to ${label} peak at ${formatTimelineTime(peak[0], 1)}`}
-          onClick={() => { onHover(null); seek(peak[0]); }}>
-          Peak {formatValue(peak[1])} <span>{formatTimelineTime(peak[0], 1)}</span>
-        </button>}
+  return <div className="timeline-grid metric-track">
+    <div className="metric-track-label">
+      {handle}
+      <div className="metric-track-details">
+        <div className="metric-track-name"><span className="metric-swatch" style={{ background: color }} />
+          <h3 title={label}>{label}</h3>{channel.unit && <small title={channel.unit}>{channel.unit}</small>}</div>
+        {source && <div className="metric-track-source" title={source}>{source}</div>}
+        <div className="metric-track-values">
+          <span className="mono metric-reading" title={channel.event_plot ? undefined : "Sample nearest to the cursor"}>
+            {"eventCount" in plot ? `${plot.eventCount} in view` : reading != null ? formatValue(reading) : "No sample"}
+          </span>
+          {peak && <button className="metric-peak mono" type="button"
+            aria-label={`Jump to ${label} peak at ${formatTimelineTime(peak[0], 1)}`}
+            title={`Jump to peak at ${formatTimelineTime(peak[0], 1)}`}
+            onClick={() => { onHover(null); seek(peak[0]); }}>Peak {formatValue(peak[1])}</button>}
+        </div>
       </div>
     </div>
-    <div className="timeline-grid">
-      <div className={`metric-scale mono${plot.min === plot.max ? " metric-scale-flat" : ""}`} aria-hidden="true">
-        {hasScale && <><span>{formatValue(plot.max)}</span>
-          {plot.min !== plot.max && <span>{formatValue(plot.min)}</span>}</>}
-      </div>
-      <div className="metric-plot" data-metric={channel.label}
-        onPointerMove={(event) => onHover(pointTime(event))}
-        onPointerLeave={() => onHover(null)}
-        onClick={seekOnPlot}>
-        <svg viewBox="0 0 1000 100" preserveAspectRatio="none" role="img" aria-label={`${label} over time`}>
-          <path d={plot.path} stroke={color} fill="none" strokeWidth="1.7" strokeLinecap="round"
-            strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
-        </svg>
-        <span className="timeline-cursor" style={{ left: `${position(time)}%` }} />
-        {hover != null && <span className="timeline-probe" style={{ left: `${position(hover)}%` }} />}
-        {nearest && reading != null && hasScale && nearest[0] >= start && nearest[0] <= end &&
-          <span className="metric-point" style={{ left: `${position(nearest[0])}%`, top: `${plot.y(reading)}%`, background: color }} />}
-      </div>
+    <div className={`metric-scale mono${plot.min === plot.max ? " metric-scale-flat" : ""}`} aria-hidden="true">
+      {hasScale && <><span>{formatValue(plot.max)}</span>
+        {plot.min !== plot.max && <span>{formatValue(plot.min)}</span>}</>}
+    </div>
+    <div className="metric-plot" data-metric={channel.label}
+      onPointerMove={(event) => onHover(pointTime(event))}
+      onPointerLeave={() => onHover(null)}
+      onClick={seekOnPlot}>
+      <svg viewBox="0 0 1000 100" preserveAspectRatio="none" role="img" aria-label={`${label} over time`}>
+        <path d={plot.path} stroke={color} fill="none" strokeWidth="1.7" strokeLinecap="round"
+          strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
+      </svg>
+      <span className="timeline-cursor" style={{ left: `${position(time)}%` }} />
+      {hover != null && <span className="timeline-probe" style={{ left: `${position(hover)}%` }} />}
+      {nearest && reading != null && hasScale && nearest[0] >= start && nearest[0] <= end &&
+        <span className="metric-point" style={{ left: `${position(nearest[0])}%`, top: `${plot.y(reading)}%`, background: color }} />}
     </div>
   </div>;
 }
 
-function Timeline({ streams, markers, start, end, hidden, hover, onHover, time, seek }: Pick<TimelinePosition, "time" | "seek"> & {
-  streams: MetricStream[]; markers: SessionMarker[]; start: number; end: number;
+type TrackDrop = { target: string; insertion: TrackInsertion };
+
+function readTrackOrder(key: string): string[] {
+  try {
+    const saved: unknown = JSON.parse(localStorage.getItem(key) ?? "[]");
+    if (Array.isArray(saved)) return [...new Set(saved.filter((id): id is string => typeof id === "string"))];
+  } catch { /* The default order works without storage. */ }
+  return [];
+}
+
+function Timeline({ sessionId, streams, markers, start, end, hidden, hover, onHover, time, seek }: Pick<TimelinePosition, "time" | "seek"> & {
+  sessionId: string; streams: MetricStream[]; markers: SessionMarker[]; start: number; end: number;
   hidden: string[]; hover: number | null; onHover: (seconds: number | null) => void;
 }) {
-  const hiddenCount = streams.filter((stream) => hidden.includes(stream.uid)).length;
+  const storageKey = `engagelab.track-order.v1:${sessionId}`;
+  const [savedOrder, setSavedOrder] = useState(() => readTrackOrder(storageKey));
+  const [announcement, setAnnouncement] = useState("");
+  const [drag, setDrag] = useState<{ id: string; drop: TrackDrop | null } | null>(null);
+  const list = useRef<HTMLDivElement>(null);
+  const gesture = useRef<{ id: string; pointerId: number; startY: number; active: boolean } | null>(null);
+  const tracks = new Map(streams.flatMap((stream, index) => stream.channels.map((channel) => [
+    JSON.stringify([stream.uid, channel.index]), { stream, channel, color: colors[(index + channel.index) % colors.length] },
+  ] as const)));
+  const known = new Set(savedOrder);
+  const order = [...savedOrder, ...[...tracks.keys()].filter((id) => !known.has(id))];
+  const visible = order.flatMap((id) => {
+    const track = tracks.get(id);
+    return track && !hidden.includes(track.stream.uid) ? [{ id, ...track }] : [];
+  });
+  const move = (id: string, { target, insertion }: TrackDrop) => {
+    const next = moveTimelineTrack(order, id, target, insertion);
+    if (next.every((key, index) => key === order[index])) return;
+    setSavedOrder(next);
+    try { localStorage.setItem(storageKey, JSON.stringify(next)); } catch { /* Keep the in-memory order. */ }
+    const preceding = new Set(next.slice(0, next.indexOf(id)));
+    const position = visible.filter((track) => preceding.has(track.id)).length + 1;
+    const track = tracks.get(id);
+    if (track) setAnnouncement(`${channelLabel(track.channel.label)} moved to position ${position} of ${visible.length}.`);
+  };
+  const dropAt = (event: PointerEvent<HTMLButtonElement>, source: string): TrackDrop | null => {
+    const row = document.elementFromPoint(event.clientX, event.clientY)?.closest<HTMLElement>("[data-track-id]");
+    const target = row?.dataset.trackId;
+    if (!row || !target || target === source || !list.current?.contains(row)) return null;
+    const bounds = row.getBoundingClientRect();
+    return { target, insertion: event.clientY < bounds.top + bounds.height / 2 ? "before" : "after" };
+  };
+  const beginDrag = (event: PointerEvent<HTMLButtonElement>, id: string) => {
+    if (!event.isPrimary || event.button !== 0) return;
+    gesture.current = { id, pointerId: event.pointerId, startY: event.clientY, active: false };
+    event.currentTarget.setPointerCapture(event.pointerId);
+  };
+  const updateDrag = (event: PointerEvent<HTMLButtonElement>) => {
+    const current = gesture.current;
+    if (!current || current.pointerId !== event.pointerId) return;
+    if (!current.active) {
+      if (Math.abs(event.clientY - current.startY) < 5) return;
+      current.active = true;
+      onHover(null);
+    }
+    const drop = dropAt(event, current.id);
+    setDrag((previous) => previous?.id === current.id && previous.drop?.target === drop?.target &&
+      previous.drop?.insertion === drop?.insertion ? previous : { id: current.id, drop });
+  };
+  const clearGesture = (event: PointerEvent<HTMLButtonElement>) => {
+    if (gesture.current?.pointerId !== event.pointerId) return;
+    gesture.current = null;
+    setDrag(null);
+  };
+  const finishDrag = (event: PointerEvent<HTMLButtonElement>) => {
+    const current = gesture.current;
+    if (current?.pointerId !== event.pointerId) return;
+    const drop = current.active ? dropAt(event, current.id) : null;
+    if (drop) move(current.id, drop);
+    clearGesture(event);
+  };
   return <div className="metric-timeline">
     <div className="analysis-heading">
       <h2>Timeline</h2>
@@ -135,7 +206,7 @@ function Timeline({ streams, markers, start, end, hidden, hover, onHover, time, 
         {formatTimelineTime(hover ?? time, 2)}
       </output>
     </div>
-    <div className="timeline-grid" aria-hidden="true"><span />
+    <div className="timeline-grid" aria-hidden="true">
       <div className="timeline-ruler mono">{[0, 0.25, 0.5, 0.75, 1].map((fraction) =>
         <span key={fraction} style={{ left: `${fraction * 100}%` }}>
           {formatTimelineTime(start + fraction * (end - start), end - start < 6 ? 1 : 0)}
@@ -145,17 +216,33 @@ function Timeline({ streams, markers, start, end, hidden, hover, onHover, time, 
       {phases.map(({ key, title }) => <PhaseTrack key={key} phase={key} title={title}
         markers={markers} start={start} end={end} time={time} seek={seek} />)}
     </div>}
-    {!!streams.length && (hiddenCount === streams.length
+    <span className="sr-only" aria-live="polite">{announcement}</span>
+    {!!tracks.size && (!visible.length
       ? <EmptyState title="All sources hidden" description="Select a data source to show its charts." />
-      : <>
-        {streams.map((stream, index) => hidden.includes(stream.uid) ? null :
-          <section className="metric-source" key={stream.uid} aria-label={stream.name}>
-            {streams.length > 1 && <h3 className="metric-source-name">{stream.name}</h3>}
-            {stream.channels.map((channel) => <Track key={channel.index} channel={channel} rate={stream.nominal_srate}
-              color={colors[(index + channel.index) % colors.length]} start={start} end={end} time={time}
-              hover={hover} onHover={onHover} seek={seek} />)}
-          </section>)}
-      </>)}
+      : <div ref={list} className="metric-lanes">
+        {visible.map(({ id, stream, channel, color }, index) => <div key={id} className="metric-lane" data-track-id={id}
+          data-dragging={drag?.id === id ? "true" : undefined}
+          data-drop={drag?.drop?.target === id ? drag.drop.insertion : undefined}>
+          <Track channel={channel} source={streams.length > 1 ? stream.name : undefined} rate={stream.nominal_srate}
+            color={color} start={start} end={end} time={time} hover={hover} onHover={onHover} seek={seek}
+            handle={visible.length > 1 && <button type="button" className="metric-grip"
+              aria-label={`Reorder ${channelLabel(channel.label)} (${stream.name})`}
+              aria-keyshortcuts="ArrowUp ArrowDown" title="Drag to reorder or use the arrow keys"
+              onPointerDown={(event) => beginDrag(event, id)} onPointerMove={updateDrag} onPointerUp={finishDrag}
+              onPointerCancel={clearGesture} onLostPointerCapture={clearGesture}
+              onKeyDown={(event) => {
+                if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
+                event.preventDefault();
+                const up = event.key === "ArrowUp";
+                const neighbor = visible[index + (up ? -1 : 1)];
+                if (neighbor) {
+                  const grip = event.currentTarget;
+                  move(id, { target: neighbor.id, insertion: up ? "before" : "after" });
+                  requestAnimationFrame(() => grip.focus());
+                }
+              }}><GripVertical size={16} aria-hidden="true" /></button>} />
+        </div>)}
+      </div>)}
   </div>;
 }
 
@@ -254,7 +341,7 @@ export function useAnalysisTimeline(sessionId: string | undefined, position: Tim
   </div>;
   return {
     controls,
-    timeline: duration > 0 && <Timeline streams={visibleStreams} markers={metrics.markers} start={start} end={end}
+    timeline: duration > 0 && <Timeline key={sessionId} sessionId={sessionId} streams={visibleStreams} markers={metrics.markers} start={start} end={end}
       time={position.time} seek={position.seek} hidden={hidden} hover={hover} onHover={setHover} />,
   };
 }
