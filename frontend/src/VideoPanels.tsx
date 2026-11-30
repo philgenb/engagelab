@@ -145,7 +145,7 @@ function RecordedStage({ session, sources, view }: {
   return <div className={`recorded-stage${view ? " analysis-workspace" : ""}${view && hasVideo ? " analysis-with-video" : ""}${view === "analysis" ? " analysis-review" : ""}`}>
     {analysis?.controls}
     <div className="session-player">
-      {hasVideo && <VideoLayout sources={sources} render={video}>
+      {hasVideo && <VideoLayout sources={sources} render={video} toolsAbove={view === "analysis"}>
         {status && <div className="video-playback-status" role="status"><LoaderCircle size={14} className="spin" />{status}</div>}
       </VideoLayout>}
       <div className="playback-controls">

@@ -200,14 +200,9 @@ function Timeline({ sessionId, streams, markers, start, end, hidden, hover, onHo
     clearGesture(event);
   };
   return <div className="metric-timeline">
-    <div className="analysis-heading">
+    <div className="timeline-grid timeline-axis">
       <h2>Timeline</h2>
-      <output className="analysis-time mono" aria-live="off" aria-label={hover == null ? "Session time" : "Hovered time"}>
-        {formatTimelineTime(hover ?? time, 2)}
-      </output>
-    </div>
-    <div className="timeline-grid" aria-hidden="true">
-      <div className="timeline-ruler mono">{[0, 0.25, 0.5, 0.75, 1].map((fraction) =>
+      <div className="timeline-ruler mono" aria-hidden="true">{[0, 0.25, 0.5, 0.75, 1].map((fraction) =>
         <span key={fraction} style={{ left: `${fraction * 100}%` }}>
           {formatTimelineTime(start + fraction * (end - start), end - start < 6 ? 1 : 0)}
         </span>)}</div>
@@ -243,6 +238,11 @@ function Timeline({ sessionId, streams, markers, start, end, hidden, hover, onHo
               }}><GripVertical size={16} aria-hidden="true" /></button>} />
         </div>)}
       </div>)}
+    <div className="timeline-footer">
+      <output className="analysis-time mono" aria-live="off" aria-label={hover == null ? "Session time" : "Hovered time"}>
+        {formatTimelineTime(hover ?? time, 2)}
+      </output>
+    </div>
   </div>;
 }
 

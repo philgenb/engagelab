@@ -34,8 +34,8 @@ function persist(layout: Layout) {
   try { localStorage.setItem(STORAGE_KEY, JSON.stringify(layout)); } catch { /* Layout still works without browser storage. */ }
 }
 
-export function VideoLayout<T extends LayoutSource>({ sources, render, children }: {
-  sources: T[]; render: (source: T) => ReactNode; children?: ReactNode;
+export function VideoLayout<T extends LayoutSource>({ sources, render, children, toolsAbove = false }: {
+  sources: T[]; render: (source: T) => ReactNode; children?: ReactNode; toolsAbove?: boolean;
 }) {
   const [layout, setLayout] = useState(storedLayout);
   const [bounds, setBounds] = useState<Bounds>({ width: 0, height: 0 });
@@ -122,7 +122,11 @@ export function VideoLayout<T extends LayoutSource>({ sources, render, children 
       commit({ ...current.current, overlays: { ...current.current.overlays, [slot]: overlay } }, true);
     }
   }
+  const tools = <div className="video-layout-tools">
+    <button className="text-button" onClick={() => commit(initial(), true)}><RotateCcw size={13} />Reset layout</button>
+  </div>;
   return <div className="video-layout" ref={host}>
+    {toolsAbove && tools}
     <div className="video-stage" ref={stage} data-dragging={dragging || undefined}
       style={{ "--video-stage-width": layout.width ? `${layout.width}px` : "89dvh" } as CSSProperties}
       onPointerMove={move} onPointerUp={finish} onPointerCancel={finish} onLostPointerCapture={finish}
@@ -147,7 +151,6 @@ export function VideoLayout<T extends LayoutSource>({ sources, render, children 
         aria-label={`Resize gameplay from ${cornerNames[corner]}`}
         onPointerDown={(event) => start(event, "stage", "0", corner)} onKeyDown={(event) => keyboard(event, null, corner)} />)}
     </div>
-    <div className="video-layout-tools">
-      <button className="text-button" onClick={() => commit(initial(), true)}><RotateCcw size={13} />Reset layout</button></div>
+    {!toolsAbove && tools}
   </div>;
 }
