@@ -200,8 +200,8 @@ function Timeline({ sessionId, streams, markers, start, end, hidden, hover, onHo
     clearGesture(event);
   };
   return <div className="metric-timeline">
-    <div className="timeline-grid timeline-axis">
-      <h2>Timeline</h2>
+    <h2 className="sr-only">Timeline</h2>
+    <div className="timeline-grid">
       <div className="timeline-ruler mono" aria-hidden="true">{[0, 0.25, 0.5, 0.75, 1].map((fraction) =>
         <span key={fraction} style={{ left: `${fraction * 100}%` }}>
           {formatTimelineTime(start + fraction * (end - start), end - start < 6 ? 1 : 0)}
