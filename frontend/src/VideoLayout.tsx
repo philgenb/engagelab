@@ -34,8 +34,8 @@ function persist(layout: Layout) {
   try { localStorage.setItem(STORAGE_KEY, JSON.stringify(layout)); } catch { /* Layout still works without browser storage. */ }
 }
 
-export function VideoLayout<T extends LayoutSource>({ sources, render }: {
-  sources: T[]; render: (source: T) => ReactNode;
+export function VideoLayout<T extends LayoutSource>({ sources, render, children }: {
+  sources: T[]; render: (source: T) => ReactNode; children?: ReactNode;
 }) {
   const [layout, setLayout] = useState(storedLayout);
   const [bounds, setBounds] = useState<Bounds>({ width: 0, height: 0 });
@@ -142,6 +142,7 @@ export function VideoLayout<T extends LayoutSource>({ sources, render }: {
             onPointerDown={(event) => start(event, "overlay", slot, corner)} onKeyDown={(event) => keyboard(event, slot, corner)} />)}
         </div>;
       })}
+      {children}
       {corners.map((corner) => <button key={corner} type="button" className={`video-resize stage-resize resize-${corner}`}
         aria-label={`Resize gameplay from ${cornerNames[corner]}`}
         onPointerDown={(event) => start(event, "stage", "0", corner)} onKeyDown={(event) => keyboard(event, null, corner)} />)}

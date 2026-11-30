@@ -40,7 +40,8 @@ function RecordedStage({ session, sources, view }: {
   const [time, setTime] = useState(0);
   const [rate, setRate] = useState(1);
   const [buffering, setBuffering] = useState(false);
-  const [, setMediaVersion] = useState(0);
+  const [showBuffering, setShowBuffering] = useState(false);
+  const [loadedFrames, setLoadedFrames] = useState<Record<number, number>>({});
   const [retry, setRetry] = useState(0);
   const cursor = useRef(0);
   const media = useRef(new Map<number, HTMLVideoElement>());
@@ -88,8 +89,15 @@ function RecordedStage({ session, sources, view }: {
     document.addEventListener("visibilitychange", hide);
     return () => { cancelAnimationFrame(frame); engine.pause(); document.removeEventListener("visibilitychange", hide); };
   }, [playing, engine]);
-  const ready = duration > 0 && !!engine && available.every((source) =>
-    (media.current.get(source.index)?.readyState || 0) >= 2);
+  const ready = duration > 0 && !!engine && available.every(({ index }) => loadedFrames[index] === retry);
+  useEffect(() => {
+    if (!playing || !buffering) {
+      setShowBuffering(false);
+      return;
+    }
+    const timeout = window.setTimeout(() => setShowBuffering(true), 350);
+    return () => window.clearTimeout(timeout);
+  }, [playing, buffering]);
   useEffect(() => {
     if ((!ready && !playing) || error) return;
     const handleSpace = (event: KeyboardEvent) => {
@@ -116,23 +124,30 @@ function RecordedStage({ session, sources, view }: {
     if (source.stream.video_status !== "ready") return <div className="source-unavailable">
       <TriangleAlert size={20} /><span>{source.stream.video_error || "No video available"}</span></div>;
     const element = media.current.get(source.index);
-    const outside = timings && element && !videoTarget(timings[source.index].points, time, element.duration);
+    const outside = timings && element && Number.isFinite(element.duration) &&
+      !videoTarget(timings[source.index].points, time, element.duration);
+    const frameLoaded = () => setLoadedFrames((loaded) => loaded[source.index] === retry
+      ? loaded : { ...loaded, [source.index]: retry });
     return <>
       <video key={retry} className="stage-video" muted playsInline preload="auto"
         aria-label={`${source.stream.name} recording`} src={`${source.base}/video`}
         ref={(element) => { if (element) media.current.set(source.index, element); else media.current.delete(source.index); }}
-        onLoadedMetadata={() => { engine?.seek(engine.time); setMediaVersion((value) => value + 1); }}
-        onCanPlay={() => setMediaVersion((value) => value + 1)}
+        onLoadedMetadata={() => engine?.seek(engine.time)}
+        onLoadedData={frameLoaded} onCanPlay={frameLoaded}
         onError={() => { setError(`Could not load ${source.stream.name}.`); setPlaying(false); }} />
       {outside && <div className="source-unavailable"><Video size={20} /><span>No recording at this session time</span></div>}
     </>;
   }
   const hasVideo = available.length > 0;
+  const status = error ? null : !ready ? "Loading recording…"
+    : playing && buffering && showBuffering ? "Buffering recording…" : null;
   const displayTime = view ? (seconds: number) => formatTimelineTime(seconds, 2) : formatDuration;
   return <div className={`recorded-stage${view ? " analysis-workspace" : ""}${view && hasVideo ? " analysis-with-video" : ""}${view === "analysis" ? " analysis-review" : ""}`}>
     {analysis?.controls}
     <div className="session-player">
-      {hasVideo && <VideoLayout sources={sources} render={video} />}
+      {hasVideo && <VideoLayout sources={sources} render={video}>
+        {status && <div className="video-playback-status" role="status"><LoaderCircle size={14} className="spin" />{status}</div>}
+      </VideoLayout>}
       <div className="playback-controls">
         <button className="icon-button playback-toggle" aria-label={playing ? "Pause session" : "Play session"} aria-keyshortcuts="Space"
           disabled={!ready || !!error} onClick={() => setPlaying((value) => !value)}>
@@ -147,10 +162,8 @@ function RecordedStage({ session, sources, view }: {
           {[0.5, 1, 1.5, 2].map((value) => <option value={value} key={value}>{value}×</option>)}
         </select>
       </div>
-      {error ? <div className="alert" role="alert"><TriangleAlert size={16} /><span>{error}</span>
-        <button className="text-button" onClick={() => setRetry((value) => value + 1)}>Retry synchronization</button></div>
-        : hasVideo && (!ready || buffering) && <div className="panel-footnote" role="status"><LoaderCircle size={14} className="spin" />
-          {buffering ? "Buffering recording…" : "Loading recording…"}</div>}
+      {error && <div className="alert" role="alert"><TriangleAlert size={16} /><span>{error}</span>
+        <button className="text-button" onClick={() => setRetry((value) => value + 1)}>Retry synchronization</button></div>}
     </div>
     {analysis?.timeline}
     {view === "raw-events" && <RawInputEvents sessionId={session.id} position={position} />}
