@@ -461,7 +461,6 @@ input[type="checkbox"] { accent-color: var(--accent); width: 17px; height: 17px;
 .metric-grip:hover, .metric-grip:focus-visible { background: var(--raised); color: var(--accent); }
 .metric-grip:active { cursor: grabbing; }
 .metric-height-grip { position: absolute; z-index: 1; inset-inline: 0; bottom: -6px; height: 12px; border-radius: 4px; cursor: ns-resize; touch-action: none; user-select: none; }
-.metric-height-grip:hover::after, .metric-height-grip:active::after { content: ""; position: absolute; inset-inline: 0; top: 50%; height: 2px; background: var(--accent); pointer-events: none; }
 .metric-height-grip:focus-visible { outline: 2px solid var(--accent); }
 .metric-swatch { width: 8px; height: 3px; border-radius: 2px; flex: none; }
 .metric-reading { font-size: 11px; color: var(--text); }
