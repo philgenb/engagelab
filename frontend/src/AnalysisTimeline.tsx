@@ -81,8 +81,8 @@ function LabelTrack({ phase, title, events, heading, start, end, time, hover, se
   </div>;
 }
 
-function Track({ channel, source, handle, onHide, rate, color, height, onResize, start, end, time, hover, onHover, seek, scrubHandlers }: {
-  channel: MetricChannel; source?: string; handle?: ReactNode; onHide: () => void; rate: number; color: string;
+function Track({ channel, source, handle, rate, color, height, onResize, start, end, time, hover, onHover, seek, scrubHandlers }: {
+  channel: MetricChannel; source?: string; handle?: ReactNode; rate: number; color: string;
   height: number; onResize: (height: number) => void;
   start: number; end: number; time: number; hover: number | null;
   onHover: (seconds: number | null) => void; seek: (seconds: number) => void; scrubHandlers: ScrubHandlers;
@@ -127,10 +127,6 @@ function Track({ channel, source, handle, onHide, rate, color, height, onResize,
             onClick={() => { onHover(null); seek(peak[0]); }}>Peak {formatValue(peak[1])}</button>}
         </div>
       </div>
-      <button className="track-hide" type="button" onClick={onHide}
-        aria-label={`Hide ${label}${source ? ` (${source})` : ""}`} title={`Hide ${label}`}>
-        <Eye size={14} aria-hidden="true" />
-      </button>
     </div>
     <div className={`metric-scale mono${plot.min === plot.max ? " metric-scale-flat" : ""}`} aria-hidden="true">
       {hasScale && <><span>{formatValue(plot.max)}</span>
@@ -214,13 +210,31 @@ function Timeline({ sessionId, streams, markers, start, end, hidden, hover, onHo
   const [heights, setHeights] = useState(() => readTrackHeights(heightKey));
   const [hiddenTracks, setHiddenTracks] = useState<string[]>([]);
   const [visibilityOpen, setVisibilityOpen] = useState(false);
+  const [trackOptions, setTrackOptions] = useState<{ id: string; x: number; y: number } | null>(null);
   const [announcement, setAnnouncement] = useState("");
   const [drag, setDrag] = useState<{ id: string; drop: TrackDrop | null } | null>(null);
   const visibilityButton = useRef<HTMLButtonElement>(null);
+  const hideTrackButton = useRef<HTMLButtonElement>(null);
   const visibilityId = useId();
   const list = useRef<HTMLDivElement>(null);
   const gesture = useRef<{ id: string; pointerId: number; startY: number; active: boolean } | null>(null);
   const scrub = useRef<{ pointerId: number; x: number } | null>(null);
+  useEffect(() => {
+    if (!trackOptions) return;
+    hideTrackButton.current?.focus({ preventScroll: true });
+    const dismiss = () => setTrackOptions(null);
+    const dismissOutside = (event: globalThis.PointerEvent) => {
+      if (!hideTrackButton.current?.contains(event.target as Node)) dismiss();
+    };
+    document.addEventListener("pointerdown", dismissOutside);
+    window.addEventListener("scroll", dismiss, true);
+    window.addEventListener("resize", dismiss);
+    return () => {
+      document.removeEventListener("pointerdown", dismissOutside);
+      window.removeEventListener("scroll", dismiss, true);
+      window.removeEventListener("resize", dismiss);
+    };
+  }, [trackOptions]);
   const moveScrub = (event: PointerEvent<HTMLDivElement>) => {
     const current = scrub.current;
     if (current?.pointerId !== event.pointerId || current.x === event.clientX) return;
@@ -234,7 +248,7 @@ function Timeline({ sessionId, streams, markers, start, end, hidden, hover, onHo
   };
   const scrubHandlers: ScrubHandlers = ({ preview = false, snap } = {}) => ({
     onPointerDown(event) {
-      if (!event.isPrimary || event.button !== 0 || scrub.current) return;
+      if (!event.isPrimary || event.button !== 0 || event.ctrlKey || scrub.current) return;
       event.currentTarget.setPointerCapture(event.pointerId);
       scrub.current = { pointerId: event.pointerId, x: event.clientX };
       onHover(null);
@@ -268,6 +282,7 @@ function Timeline({ sessionId, streams, markers, start, end, hidden, hover, onHo
   const hiddenIds = new Set(hiddenTracks);
   const visible = available.filter(({ id }) => !hiddenIds.has(id));
   const hiddenCount = available.length - visible.length;
+  const contextTrack = trackOptions && tracks.get(trackOptions.id);
   const setTrackVisibility = (id: string, shown: boolean) => {
     onHover(null);
     setHiddenTracks((previous) => shown ? previous.filter((track) => track !== id) : [...previous, id]);
@@ -377,14 +392,16 @@ function Timeline({ sessionId, streams, markers, start, end, hidden, hover, onHo
       : <div ref={list} className="metric-lanes">
         {visible.map(({ id, stream, channel, color }, index) => <div key={id} className="metric-lane" data-track-id={id}
           data-dragging={drag?.id === id ? "true" : undefined}
-          data-drop={drag?.drop?.target === id ? drag.drop.insertion : undefined}>
+          data-drop={drag?.drop?.target === id ? drag.drop.insertion : undefined}
+          onContextMenu={(event) => {
+            event.preventDefault();
+            setVisibilityOpen(false);
+            onHover(null);
+            setTrackOptions({ id, x: event.clientX, y: event.clientY });
+          }}>
           <Track channel={channel} source={streams.length > 1 ? stream.name : undefined} rate={stream.nominal_srate}
             height={heights[id] ?? COMPACT_TRACK_HEIGHT} onResize={(height) => saveHeight(id, height)}
             color={color} start={start} end={end} time={time} hover={hover} onHover={onHover} seek={seek} scrubHandlers={scrubHandlers}
-            onHide={() => {
-              visibilityButton.current?.focus({ preventScroll: true });
-              setTrackVisibility(id, false);
-            }}
             handle={visible.length > 1 && <button type="button" className="metric-grip"
               aria-label={`Reorder ${channelLabel(channel.label)} (${stream.name})`}
               aria-keyshortcuts="ArrowUp ArrowDown" title="Drag to reorder or use the arrow keys"
@@ -403,6 +420,21 @@ function Timeline({ sessionId, streams, markers, start, end, hidden, hover, onHo
               }}><GripVertical size={16} aria-hidden="true" /></button>} />
         </div>)}
       </div>)}
+    {trackOptions && contextTrack && <button className="track-context-action" type="button" ref={hideTrackButton}
+      aria-label={`Hide track: ${channelLabel(contextTrack.channel.label)}`}
+      style={{ "--track-menu-x": `${trackOptions.x}px`, "--track-menu-y": `${trackOptions.y}px` } as CSSProperties}
+      onBlur={() => setTrackOptions(null)} onKeyDown={(event) => {
+        if (event.key !== "Escape") return;
+        event.preventDefault();
+        visibilityButton.current?.focus({ preventScroll: true });
+        setTrackOptions(null);
+      }} onClick={() => {
+        visibilityButton.current?.focus({ preventScroll: true });
+        setTrackVisibility(trackOptions.id, false);
+        setTrackOptions(null);
+      }}>
+      <EyeOff size={14} aria-hidden="true" /> Hide track
+    </button>}
     <div className="timeline-footer">
       <output className="analysis-time mono" aria-live="off" aria-label={hover == null ? "Session time" : "Hovered time"}>
         {formatTimelineTime(hover ?? time, 2)}
