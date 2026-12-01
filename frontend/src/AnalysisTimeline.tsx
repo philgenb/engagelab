@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import type { CSSProperties, HTMLAttributes, PointerEvent, ReactNode } from "react";
-import { ChevronLeft, ChevronRight, GripVertical, LoaderCircle, TriangleAlert } from "lucide-react";
+import { ChevronLeft, ChevronRight, Eye, EyeOff, GripVertical, LoaderCircle, TriangleAlert } from "lucide-react";
 import { request } from "./api";
 import { EmptyState } from "./components";
 import { isPhaseMarker, markerLabel } from "./ExperimentMarkers";
@@ -81,8 +81,8 @@ function LabelTrack({ phase, title, events, heading, start, end, time, hover, se
   </div>;
 }
 
-function Track({ channel, source, handle, rate, color, height, onResize, start, end, time, hover, onHover, seek, scrubHandlers }: {
-  channel: MetricChannel; source?: string; handle?: ReactNode; rate: number; color: string;
+function Track({ channel, source, handle, onHide, rate, color, height, onResize, start, end, time, hover, onHover, seek, scrubHandlers }: {
+  channel: MetricChannel; source?: string; handle?: ReactNode; onHide: () => void; rate: number; color: string;
   height: number; onResize: (height: number) => void;
   start: number; end: number; time: number; hover: number | null;
   onHover: (seconds: number | null) => void; seek: (seconds: number) => void; scrubHandlers: ScrubHandlers;
@@ -127,6 +127,10 @@ function Track({ channel, source, handle, rate, color, height, onResize, start, 
             onClick={() => { onHover(null); seek(peak[0]); }}>Peak {formatValue(peak[1])}</button>}
         </div>
       </div>
+      <button className="track-hide" type="button" onClick={onHide}
+        aria-label={`Hide ${label}${source ? ` (${source})` : ""}`} title={`Hide ${label}`}>
+        <Eye size={14} aria-hidden="true" />
+      </button>
     </div>
     <div className={`metric-scale mono${plot.min === plot.max ? " metric-scale-flat" : ""}`} aria-hidden="true">
       {hasScale && <><span>{formatValue(plot.max)}</span>
@@ -208,8 +212,12 @@ function Timeline({ sessionId, streams, markers, start, end, hidden, hover, onHo
   const heightKey = `engagelab.track-heights.v1:${sessionId}`;
   const [savedOrder, setSavedOrder] = useState(() => readTrackOrder(storageKey));
   const [heights, setHeights] = useState(() => readTrackHeights(heightKey));
+  const [hiddenTracks, setHiddenTracks] = useState<string[]>([]);
+  const [visibilityOpen, setVisibilityOpen] = useState(false);
   const [announcement, setAnnouncement] = useState("");
   const [drag, setDrag] = useState<{ id: string; drop: TrackDrop | null } | null>(null);
+  const visibilityButton = useRef<HTMLButtonElement>(null);
+  const visibilityId = useId();
   const list = useRef<HTMLDivElement>(null);
   const gesture = useRef<{ id: string; pointerId: number; startY: number; active: boolean } | null>(null);
   const scrub = useRef<{ pointerId: number; x: number } | null>(null);
@@ -253,10 +261,19 @@ function Timeline({ sessionId, streams, markers, start, end, hidden, hover, onHo
   ] as const)));
   const known = new Set(savedOrder);
   const order = [...savedOrder, ...[...tracks.keys()].filter((id) => !known.has(id))];
-  const visible = order.flatMap((id) => {
+  const available = order.flatMap((id) => {
     const track = tracks.get(id);
     return track && !hidden.includes(track.stream.uid) ? [{ id, ...track }] : [];
   });
+  const hiddenIds = new Set(hiddenTracks);
+  const visible = available.filter(({ id }) => !hiddenIds.has(id));
+  const hiddenCount = available.length - visible.length;
+  const setTrackVisibility = (id: string, shown: boolean) => {
+    onHover(null);
+    setHiddenTracks((previous) => shown ? previous.filter((track) => track !== id) : [...previous, id]);
+    const track = tracks.get(id);
+    if (track) setAnnouncement(`${channelLabel(track.channel.label)} ${shown ? "shown" : "hidden"}.`);
+  };
   const saveHeight = (id: string, height: number) => {
     if (height === (heights[id] ?? COMPACT_TRACK_HEIGHT)) return;
     const next = { ...heights, [id]: height };
@@ -316,6 +333,33 @@ function Timeline({ sessionId, streams, markers, start, end, hidden, hover, onHo
   return <div className="metric-timeline">
     <h2 className="sr-only">Timeline</h2>
     <div className="timeline-grid">
+      {!!available.length && <div className="track-visibility" onBlur={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget)) setVisibilityOpen(false);
+      }} onKeyDown={(event) => {
+        if (event.key !== "Escape" || !visibilityOpen) return;
+        event.preventDefault();
+        visibilityButton.current?.focus();
+        setVisibilityOpen(false);
+      }}>
+        <button className="track-visibility-toggle" type="button" aria-expanded={visibilityOpen}
+          aria-controls={visibilityId} ref={visibilityButton} onClick={() => setVisibilityOpen((open) => !open)}>
+          {hiddenCount ? <EyeOff size={14} aria-hidden="true" /> : <Eye size={14} aria-hidden="true" />}
+          Tracks{hiddenCount > 0 && <span className="track-hidden-count">{hiddenCount} hidden</span>}
+        </button>
+        <div className="track-visibility-list" id={visibilityId} role="group" aria-label="Visible tracks" hidden={!visibilityOpen}>
+          {available.map(({ id, channel, stream }) => <label key={id} className="track-visibility-option">
+            <input type="checkbox" checked={!hiddenIds.has(id)}
+              onChange={(event) => setTrackVisibility(id, event.currentTarget.checked)} />
+            <span>{channelLabel(channel.label)}{streams.length > 1 && <small>{stream.name}</small>}</span>
+          </label>)}
+          {hiddenCount > 0 && <button className="text-button track-show-all" type="button" onClick={() => {
+            visibilityButton.current?.focus();
+            setHiddenTracks([]);
+            setVisibilityOpen(false);
+            setAnnouncement("All tracks shown.");
+          }}>Show all tracks</button>}
+        </div>
+      </div>}
       <div className="timeline-ruler mono" aria-hidden="true" {...scrubHandlers()}>{[0, 0.25, 0.5, 0.75, 1].map((fraction) =>
         <span key={fraction} style={{ left: `${fraction * 100}%` }}>
           {formatTimelineTime(start + fraction * (end - start), end - start < 6 ? 1 : 0)}
@@ -327,7 +371,9 @@ function Timeline({ sessionId, streams, markers, start, end, hidden, hover, onHo
     </div>}
     <span className="sr-only" aria-live="polite">{announcement}</span>
     {!!tracks.size && (!visible.length
-      ? <EmptyState title="All sources hidden" description="Select a data source to show its charts." />
+      ? available.length
+        ? <p className="all-tracks-hidden">All tracks are hidden. Use Tracks to show them again.</p>
+        : <EmptyState title="All sources hidden" description="Select a data source to show its charts." />
       : <div ref={list} className="metric-lanes">
         {visible.map(({ id, stream, channel, color }, index) => <div key={id} className="metric-lane" data-track-id={id}
           data-dragging={drag?.id === id ? "true" : undefined}
@@ -335,6 +381,10 @@ function Timeline({ sessionId, streams, markers, start, end, hidden, hover, onHo
           <Track channel={channel} source={streams.length > 1 ? stream.name : undefined} rate={stream.nominal_srate}
             height={heights[id] ?? COMPACT_TRACK_HEIGHT} onResize={(height) => saveHeight(id, height)}
             color={color} start={start} end={end} time={time} hover={hover} onHover={onHover} seek={seek} scrubHandlers={scrubHandlers}
+            onHide={() => {
+              visibilityButton.current?.focus({ preventScroll: true });
+              setTrackVisibility(id, false);
+            }}
             handle={visible.length > 1 && <button type="button" className="metric-grip"
               aria-label={`Reorder ${channelLabel(channel.label)} (${stream.name})`}
               aria-keyshortcuts="ArrowUp ArrowDown" title="Drag to reorder or use the arrow keys"
