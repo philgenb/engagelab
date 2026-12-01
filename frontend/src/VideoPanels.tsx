@@ -43,6 +43,7 @@ function RecordedStage({ session, sources, view }: {
   const [showBuffering, setShowBuffering] = useState(false);
   const [loadedFrames, setLoadedFrames] = useState<Record<number, number>>({});
   const [retry, setRetry] = useState(0);
+  const [trackControlsHost, setTrackControlsHost] = useState<HTMLDivElement | null>(null);
   const cursor = useRef(0);
   const scrubbing = useRef(false);
   const media = useRef(new Map<number, HTMLVideoElement>());
@@ -126,7 +127,7 @@ function RecordedStage({ session, sources, view }: {
     setTime(next);
   }
   const position = { duration, time, seek };
-  const analysis = useAnalysisTimeline(view === "analysis" ? session.id : undefined, position, (active) => {
+  const analysis = useAnalysisTimeline(view === "analysis" ? session.id : undefined, position, trackControlsHost, (active) => {
     scrubbing.current = active;
     if (active) setBuffering(false);
   });
@@ -159,6 +160,7 @@ function RecordedStage({ session, sources, view }: {
         {status && <div className="video-playback-status" role="status"><LoaderCircle size={14} className="spin" />{status}</div>}
       </VideoLayout>}
       <div className="playback-controls">
+        {view === "analysis" && <div className="track-controls-host" ref={setTrackControlsHost} />}
         <button className="icon-button playback-toggle" aria-label={playing ? "Pause session" : "Play session"} aria-keyshortcuts="Space"
           disabled={!ready || !!error} onClick={() => setPlaying((value) => !value)}>
           {playing ? <Pause size={20} /> : <Play size={20} />}</button>

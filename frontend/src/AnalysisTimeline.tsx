@@ -1,5 +1,6 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import type { CSSProperties, HTMLAttributes, PointerEvent, ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { ChevronLeft, ChevronRight, Eye, EyeOff, GripVertical, LoaderCircle, TriangleAlert } from "lucide-react";
 import { request } from "./api";
 import { EmptyState } from "./components";
@@ -200,16 +201,17 @@ function readTrackHeights(key: string): Record<string, number> {
   return {};
 }
 
-function Timeline({ sessionId, streams, markers, start, end, hidden, hover, onHover, time, seek, onScrub }: Pick<TimelinePosition, "time" | "seek"> & {
+function Timeline({ sessionId, streams, markers, start, end, hidden, hover, onHover, time, seek, onScrub, trackControlsHost }: Pick<TimelinePosition, "time" | "seek"> & {
   sessionId: string; streams: MetricStream[]; markers: SessionMarker[]; start: number; end: number;
   hidden: string[]; hover: number | null; onHover: (seconds: number | null) => void; onScrub: (active: boolean) => void;
+  trackControlsHost: HTMLDivElement | null;
 }) {
   const storageKey = `engagelab.track-order.v1:${sessionId}`;
   const heightKey = `engagelab.track-heights.v1:${sessionId}`;
   const [savedOrder, setSavedOrder] = useState(() => readTrackOrder(storageKey));
   const [heights, setHeights] = useState(() => readTrackHeights(heightKey));
   const [hiddenTracks, setHiddenTracks] = useState<string[]>([]);
-  const [visibilityOpen, setVisibilityOpen] = useState(false);
+  const [visibilityPlacement, setVisibilityPlacement] = useState<"above" | "below" | null>(null);
   const [trackOptions, setTrackOptions] = useState<{ id: string; x: number; y: number } | null>(null);
   const [announcement, setAnnouncement] = useState("");
   const [drag, setDrag] = useState<{ id: string; drop: TrackDrop | null } | null>(null);
@@ -347,21 +349,26 @@ function Timeline({ sessionId, streams, markers, start, end, hidden, hover, onHo
   )) })).filter(({ events }) => events.length > 0);
   return <div className="metric-timeline">
     <h2 className="sr-only">Timeline</h2>
-    <div className="timeline-grid">
-      {!!available.length && <div className="track-visibility" onBlur={(event) => {
-        if (!event.currentTarget.contains(event.relatedTarget)) setVisibilityOpen(false);
+    {trackControlsHost && available.length > 0 && createPortal(
+      <div className="track-visibility" onBlur={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget)) setVisibilityPlacement(null);
       }} onKeyDown={(event) => {
-        if (event.key !== "Escape" || !visibilityOpen) return;
+        if (event.key !== "Escape" || !visibilityPlacement) return;
         event.preventDefault();
         visibilityButton.current?.focus();
-        setVisibilityOpen(false);
+        setVisibilityPlacement(null);
       }}>
-        <button className="track-visibility-toggle" type="button" aria-expanded={visibilityOpen}
-          aria-controls={visibilityId} ref={visibilityButton} onClick={() => setVisibilityOpen((open) => !open)}>
+        <button className="track-visibility-toggle" type="button" aria-expanded={visibilityPlacement !== null}
+          aria-controls={visibilityId} ref={visibilityButton} onClick={(event) => {
+            const bounds = event.currentTarget.getBoundingClientRect();
+            const placement = bounds.top > window.innerHeight - bounds.bottom ? "above" : "below";
+            setVisibilityPlacement((open) => open ? null : placement);
+          }}>
           {hiddenCount ? <EyeOff size={14} aria-hidden="true" /> : <Eye size={14} aria-hidden="true" />}
           Tracks{hiddenCount > 0 && <span className="track-hidden-count">{hiddenCount} hidden</span>}
         </button>
-        <div className="track-visibility-list" id={visibilityId} role="group" aria-label="Visible tracks" hidden={!visibilityOpen}>
+        <div className="track-visibility-list" id={visibilityId} role="group" aria-label="Visible tracks"
+          data-placement={visibilityPlacement} hidden={!visibilityPlacement}>
           {available.map(({ id, channel, stream }) => <label key={id} className="track-visibility-option">
             <input type="checkbox" checked={!hiddenIds.has(id)}
               onChange={(event) => setTrackVisibility(id, event.currentTarget.checked)} />
@@ -370,11 +377,12 @@ function Timeline({ sessionId, streams, markers, start, end, hidden, hover, onHo
           {hiddenCount > 0 && <button className="text-button track-show-all" type="button" onClick={() => {
             visibilityButton.current?.focus();
             setHiddenTracks([]);
-            setVisibilityOpen(false);
+            setVisibilityPlacement(null);
             setAnnouncement("All tracks shown.");
           }}>Show all tracks</button>}
         </div>
-      </div>}
+      </div>, trackControlsHost)}
+    <div className="timeline-grid">
       <div className="timeline-ruler mono" aria-hidden="true" {...scrubHandlers()}>{[0, 0.25, 0.5, 0.75, 1].map((fraction) =>
         <span key={fraction} style={{ left: `${fraction * 100}%` }}>
           {formatTimelineTime(start + fraction * (end - start), end - start < 6 ? 1 : 0)}
@@ -395,7 +403,7 @@ function Timeline({ sessionId, streams, markers, start, end, hidden, hover, onHo
           data-drop={drag?.drop?.target === id ? drag.drop.insertion : undefined}
           onContextMenu={(event) => {
             event.preventDefault();
-            setVisibilityOpen(false);
+            setVisibilityPlacement(null);
             onHover(null);
             setTrackOptions({ id, x: event.clientX, y: event.clientY });
           }}>
@@ -443,7 +451,8 @@ function Timeline({ sessionId, streams, markers, start, end, hidden, hover, onHo
   </div>;
 }
 
-export function useAnalysisTimeline(sessionId: string | undefined, position: TimelinePosition, setScrubbing: (active: boolean) => void) {
+export function useAnalysisTimeline(sessionId: string | undefined, position: TimelinePosition,
+  trackControlsHost: HTMLDivElement | null, setScrubbing: (active: boolean) => void) {
   const [metrics, setMetrics] = useState<SessionMetrics | null>(null);
   const [error, setError] = useState("");
   const [attempt, setAttempt] = useState(0);
@@ -542,6 +551,7 @@ export function useAnalysisTimeline(sessionId: string | undefined, position: Tim
   return {
     controls,
     timeline: duration > 0 && <Timeline key={sessionId} sessionId={sessionId} streams={visibleStreams} markers={metrics.markers} start={start} end={end}
-      time={position.time} seek={position.seek} hidden={hidden} hover={hover} onHover={setHover} onScrub={onScrub} />,
+      time={position.time} seek={position.seek} hidden={hidden} hover={hover} onHover={setHover} onScrub={onScrub}
+      trackControlsHost={trackControlsHost} />,
   };
 }

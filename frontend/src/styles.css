@@ -443,13 +443,16 @@ input[type="checkbox"] { accent-color: var(--accent); width: 17px; height: 17px;
 .timeline-zoom { margin-inline-start: auto; }
 .timeline-zoom .icon-button { width: 30px; height: 30px; }
 .timeline-grid { display: grid; grid-template-columns: var(--metric-label-width) var(--metric-scale-width) minmax(0, 1fr); gap: 6px; }
-.timeline-ruler { grid-column: 3; align-self: center; position: relative; height: 19px; color: var(--subtle); font-size: 10px; }
-.track-visibility { grid-column: 1 / 3; position: relative; justify-self: start; max-width: 100%; }
-.track-visibility-toggle { display: inline-flex; align-items: center; gap: 5px; min-height: 24px; padding: 2px 6px; font-size: 11px; border: 0; border-radius: 4px; background: transparent; color: var(--muted); }
+.timeline-ruler { grid-column: 3; position: relative; height: 19px; color: var(--subtle); font-size: 10px; }
+.track-controls-host { flex: none; }
+.track-controls-host:empty { display: none; }
+.track-visibility { position: relative; }
+.track-visibility-toggle { display: inline-flex; align-items: center; gap: 5px; min-height: 30px; padding: 4px 7px; font-size: 11px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg); color: var(--muted); }
 .track-visibility-toggle:hover, .track-visibility-toggle[aria-expanded="true"],
 .track-visibility-toggle:focus-visible { background: var(--raised); color: var(--accent); }
 .track-hidden-count { color: var(--accent); font-size: 10px; white-space: nowrap; }
-.track-visibility-list { position: absolute; z-index: 4; left: 0; top: calc(100% + 4px); width: min(250px, 80vw); max-height: min(300px, 45dvh); overflow: auto; padding: 4px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); box-shadow: 0 6px 20px #0005; }
+.track-visibility-list { position: absolute; z-index: 4; inset-inline-start: 0; inset-block-start: calc(100% + 4px); width: min(250px, 80vw); max-height: min(300px, 45dvh); overflow: auto; padding: 4px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); box-shadow: 0 6px 20px #0005; }
+.track-visibility-list[data-placement="above"] { inset-block-start: auto; inset-block-end: calc(100% + 4px); }
 .track-visibility-option { display: flex; align-items: center; gap: 8px; padding: 5px 6px; border-radius: 4px; font-size: 12px; cursor: pointer; overflow-wrap: anywhere; }
 .track-visibility-option:hover, .track-visibility-option:focus-within { background: var(--raised); }
 .track-visibility-option input { margin: 0; accent-color: var(--accent); }
