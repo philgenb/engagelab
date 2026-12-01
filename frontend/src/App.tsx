@@ -163,9 +163,11 @@ function Readiness({ label, value, ready }: { label: string; value: string; read
 function Setup({ recorder }: { recorder: RecorderState }) {
   const { active, busy } = recorder;
   const headTracking = recorder.templates.webcam.enabled && recorder.templates.webcam.settings.head_tracking;
-  const sourceCount = recorder.selected.length + recorder.templateCount + Number(headTracking);
+  const webcamPulse = recorder.templates.webcam.enabled && recorder.templates.webcam.settings.rppg;
+  const sourceCount = recorder.selected.length + recorder.templateCount + Number(headTracking) + Number(webcamPulse);
   const channelCount = Number(recorder.templates.input_activity.enabled) * 5
-    + Number(recorder.templates.screen.enabled) + Number(recorder.templates.webcam.enabled) + Number(headTracking) * 5
+    + Number(recorder.templates.screen.enabled) + Number(recorder.templates.webcam.enabled)
+    + Number(headTracking) * 5 + Number(webcamPulse) * 2
     + recorder.streams.filter((stream) => recorder.selected.includes(stream.uid))
       .reduce((sum, stream) => sum + stream.channel_count, 0);
   return <>

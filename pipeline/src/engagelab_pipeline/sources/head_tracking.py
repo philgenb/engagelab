@@ -5,6 +5,7 @@ import math
 from concurrent.futures import Future, ThreadPoolExecutor
 from pathlib import Path
 
+from .rppg import WebcamPulse
 from .video_control import VideoCaptureError
 
 HEAD_TRACKING_SCHEMA = "engagelab.webcam.head-tracking.v1"
@@ -46,26 +47,33 @@ def create_head_stream_info(lsl, webcam_info, rate: float):
 
 
 class HeadTracking:
-    """Process at most one frame at a time without delaying webcam capture."""
+    """Share one face detector between head measurements and webcam pulse."""
 
-    def __init__(self, cv2, outlet, rate: float):
+    def __init__(self, cv2, outlet, rate: float, *, rppg: WebcamPulse | None = None):
         self.cv2 = cv2
         self.outlet = outlet
         self.period = 1 / rate
+        self.rppg = rppg
         model = Path(cv2.data.haarcascades) / "haarcascade_frontalface_default.xml"
         self.detector = cv2.CascadeClassifier(str(model))
         if self.detector.empty():
-            raise VideoCaptureError("Could not load the OpenCV face detector for head tracking")
+            raise VideoCaptureError("Could not load the OpenCV webcam face detector")
         self.executor: ThreadPoolExecutor | None = None
         self.pending: Future[None] | None = None
         self.previous: tuple[float, float, float] | None = None
+        self.face: tuple[float, float, float, float] | None = None
         self.next_sample = 0.0
+        self.next_detection = 0.0
 
     def start(self):
         """Start a fresh face measurement history for the camera session."""
         self.pending = None
         self.previous = None
+        self.face = None
         self.next_sample = 0.0
+        self.next_detection = 0.0
+        if self.rppg is not None:
+            self.rppg.reset()
         self.executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="engagelab-head")
 
     def stop(self):
@@ -81,15 +89,31 @@ class HeadTracking:
             return
         if self.pending is not None and (not self.pending.done() or self.pending.exception()):
             return
-        self.next_sample = stamp + self.period
+        if self.rppg is None:
+            self.next_sample = stamp + self.period
         self.pending = self.executor.submit(self._publish_frame, frame, stamp)
 
     def _publish_frame(self, frame, stamp: float):
         """Publish the result with capture time, regardless of inference latency."""
         try:
-            self.outlet.push_sample(self.measure(frame, stamp), timestamp=stamp)
+            moved = False
+            if stamp >= self.next_detection:
+                previous = self.face
+                head = self.measure(frame, stamp)
+                self.next_detection = stamp + self.period
+                if self.outlet is not None:
+                    self.outlet.push_sample(head, timestamp=stamp)
+                if previous is not None and self.face is not None:
+                    x, y, w, h = self.face
+                    px, py, pw, ph = previous
+                    shift = math.hypot(
+                        (x + w / 2 - px - pw / 2) / pw, (y + h / 2 - py - ph / 2) / ph
+                    )
+                    moved = shift > 0.2 or abs(w / pw - 1) > 0.2
+            if self.rppg is not None:
+                self.rppg.observe(frame, stamp, None if moved else self.face)
         except Exception:
-            logging.getLogger(__name__).exception("Head tracking stopped processing frames")
+            logging.getLogger(__name__).exception("Webcam face measurements stopped processing")
             raise
 
     def measure(self, frame, stamp: float) -> list[float]:
@@ -108,10 +132,17 @@ class HeadTracking:
         )
         if not len(faces):
             self.previous = None
+            self.face = None
             return [math.nan, math.nan, math.nan, math.nan, 0.0]
 
         x, y, face_width, face_height = map(
             float, max(faces, key=lambda face: float(face[2]) * face[3])
+        )
+        self.face = (
+            x / gray.shape[1],
+            y / gray.shape[0],
+            face_width / gray.shape[1],
+            face_height / gray.shape[0],
         )
         center_x = (x + face_width / 2) / gray.shape[1]
         center_y = (y + face_height / 2) / gray.shape[0]

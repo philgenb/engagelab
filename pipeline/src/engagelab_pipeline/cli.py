@@ -45,6 +45,7 @@ def main() -> None:
     webcam.add_argument("--crf", type=int, default=23)
     webcam.add_argument("--data-dir", type=Path)
     webcam.add_argument("--head-tracking", action="store_true", help="Publish head measurements")
+    webcam.add_argument("--rppg", action="store_true", help="Publish webcam pulse estimates")
     record = commands.add_parser("record", help="Record selected LSL streams")
     record.add_argument("--name", required=True)
     record.add_argument("--game", default="")
@@ -94,6 +95,7 @@ def main() -> None:
                 args.crf,
                 args.data_dir,
                 head_tracking=args.head_tracking,
+                rppg=args.rppg,
             )
             run_webcam(stop, config)
         except (VideoCaptureError, ValueError) as exc:

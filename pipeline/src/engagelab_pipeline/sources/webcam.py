@@ -10,6 +10,7 @@ from uuid import uuid4
 
 from ..lsl import load_lsl
 from .head_tracking import MAX_RATE, HeadTracking, create_head_stream_info
+from .rppg import MIN_SAMPLE_RATE, WebcamPulse, create_rppg_stream_info
 from .video_control import WEBCAM_SCHEMA, VideoCaptureError, VideoServer
 from .video_service import VideoService
 
@@ -25,6 +26,7 @@ class WebcamConfig:
     crf: int = 23
     data_dir: Path | None = None
     head_tracking: bool = False
+    rppg: bool = False
 
     def __post_init__(self):
         """Validate the camera index, frame rate, and encoder settings."""
@@ -36,6 +38,10 @@ class WebcamConfig:
             raise ValueError("--width and --height must be even integers of at least 2")
         if not 0 <= self.crf <= 51:
             raise ValueError("--crf must be between 0 and 51; lower values increase quality")
+        if self.rppg and self.fps < MIN_SAMPLE_RATE:
+            raise ValueError(
+                f"Webcam pulse (rPPG) requires at least {MIN_SAMPLE_RATE:g} target fps"
+            )
 
 
 def capture_dependencies():
@@ -184,15 +190,24 @@ def run_webcam(stop: threading.Event, config: WebcamConfig, ready=None) -> None:
         server.start()
         info = create_stream_info(lsl, config, server)
         outlet = lsl.StreamOutlet(info, chunk_size=1, max_buffered=60)
-        uid = outlet.get_info().uid()
+        uids = [outlet.get_info().uid()]
+        head_outlet = None
+        pulse = None
+        rate = min(config.fps, MAX_RATE)
         if config.head_tracking:
-            rate = min(config.fps, MAX_RATE)
             head_info = create_head_stream_info(lsl, info, rate)
             head_outlet = lsl.StreamOutlet(head_info, chunk_size=1, max_buffered=60)
-            service.head_tracking = HeadTracking(cv2, head_outlet, rate)
-            uid = (uid, head_outlet.get_info().uid())
+            uids.append(head_outlet.get_info().uid())
+        if config.rppg:
+            pulse_outlet = lsl.StreamOutlet(
+                create_rppg_stream_info(lsl, info), chunk_size=1, max_buffered=60
+            )
+            uids.append(pulse_outlet.get_info().uid())
+            pulse = WebcamPulse(pulse_outlet)
+        if head_outlet is not None or pulse is not None:
+            service.head_tracking = HeadTracking(cv2, head_outlet, rate, rppg=pulse)
         if ready:
-            ready(uid)
+            ready(uids[0] if len(uids) == 1 else tuple(uids))
         print(
             f"Webcam source available: camera {config.device}, "
             f"{config.width} x {config.height}, target {config.fps:g} fps. "

@@ -181,15 +181,16 @@ def test_webcam_template_records_head_tracking_on_the_video_clock(tmp_path, monk
         base = f"/api/sessions/{session['id']}"
         response = client.post(
             f"{base}/start",
-            json={"webcam": {"width": 64, "height": 48, "head_tracking": True}},
+            json={"webcam": {"width": 64, "height": 48, "head_tracking": True, "rppg": True}},
         )
         assert response.status_code == 200, response.text
-        webcam, head = response.json()["streams"]
+        webcam, head, rppg = response.json()["streams"]
         assert (webcam["type"], head["type"], head["channel_count"]) == (
             "Webcam",
             "HeadTracking",
             5,
         )
+        assert (rppg["type"], rppg["channel_count"]) == ("RPPG", 2)
 
         deadline = time.monotonic() + 4
         while time.monotonic() < deadline:
@@ -208,10 +209,15 @@ def test_webcam_template_records_head_tracking_on_the_video_clock(tmp_path, monk
         values, head_times = session_samples(streams[head["uid"]], start, end)
         assert values[:3, 4].tolist() == [1, 0, 1]
         assert all(np.min(np.abs(video_times - stamp)) < 0.01 for stamp in head_times)
-        [head_metrics] = client.get(f"{base}/metrics").json()["streams"]
+        pulse, pulse_times = session_samples(streams[rppg["uid"]], start, end)
+        assert len(pulse_times) > 0
+        assert np.isnan(pulse[:, 0]).all()
+        assert all(np.min(np.abs(video_times - stamp)) < 0.01 for stamp in pulse_times)
+        head_metrics, pulse_metrics = client.get(f"{base}/metrics").json()["streams"]
         assert head_metrics["name"] == "Head tracking"
         assert head_metrics["channels"][0]["label"] == "Head position X"
         assert any(value is None for _, value in head_metrics["channels"][0]["points"])
+        assert pulse_metrics["channels"][0]["label"] == "rPPG signal quality"
 
 
 def test_webcam_and_screen_write_separate_videos_in_one_session(tmp_path, monkeypatch):

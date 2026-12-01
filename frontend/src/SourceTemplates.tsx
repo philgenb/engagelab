@@ -111,7 +111,7 @@ function TemplateDialog({ source, templates, disabled, onSave, onClose }: {
         {source === "webcam" && <>
           <NumberField label="Camera" value={webcam.settings.device} min={0}
             onChange={(device) => updateWebcam({ device })} />
-          <NumberField label="Target FPS" value={webcam.settings.fps} min={1} max={60} step="any"
+          <NumberField label="Target FPS" value={webcam.settings.fps} min={webcam.settings.rppg ? 10 : 1} max={60} step="any"
             onChange={(fps) => updateWebcam({ fps })} />
           <NumberField label="Width (px)" value={webcam.settings.width} min={2} step={2}
             onChange={(width) => updateWebcam({ width })} />
@@ -126,6 +126,14 @@ function TemplateDialog({ source, templates, disabled, onSave, onClose }: {
               Track head position and movement
             </label>
             <p>Records face position and movement in the camera image as a separate stream.</p>
+          </div>
+          <div className="template-field-wide">
+            <label className="template-feature-toggle">
+              <input type="checkbox" checked={webcam.settings.rppg}
+                onChange={(event) => updateWebcam({ rppg: event.currentTarget.checked })} />
+              Estimate webcam pulse (rPPG)
+            </label>
+            <p>Publishes pulse estimates and signal quality after 12 s of usable video. Use at least 10 fps.</p>
           </div>
         </>}
       </fieldset>
@@ -146,7 +154,7 @@ export function SourceTemplates({ templates, change, disabled }: {
       ? ` · ${formatShortcut(templates.input_activity.markerShortcut)}` : ""}`,
     screen: `Monitor ${templates.screen.settings.monitor} · ${templates.screen.settings.fps} fps`,
     webcam: `Camera ${templates.webcam.settings.device} · ${templates.webcam.settings.fps} fps${templates.webcam.settings.head_tracking
-      ? " · Head tracking" : ""}`,
+      ? " · Head tracking" : ""}${templates.webcam.settings.rppg ? " · rPPG" : ""}`,
   };
 
   return <section className="panel">

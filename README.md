@@ -122,6 +122,14 @@ The detector samples up to 10 frames per second. Positions and movement are miss
 no frontal face is detected. For a standalone publisher, use `engagelab webcam --head-tracking`
 and select both **Webcam** and **Head tracking** in the discovered sources.
 
+Enable **Estimate webcam pulse (rPPG)** in the Webcam settings to record estimated pulse
+in BPM and a spectral quality score. The first estimate needs 12 seconds of usable face
+video at an effective rate of at least 10 fps. Use 30 fps and even lighting for capture.
+The trailing measurement window ends at the published webcam timestamp. The quality
+score is a heuristic. Motion and lighting changes can affect the estimates.
+For a standalone publisher, use `engagelab webcam --rppg` and select both
+**Webcam** and **Webcam pulse (rPPG)**.
+
 The camera is opened only when an EngageLab session starts, and released on stop or capture
 failure. Merely running the publisher or discovering streams does not activate it.
 The webcam uses the same local control protocol, data directory and file layout as the

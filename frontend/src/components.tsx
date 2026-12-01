@@ -19,7 +19,7 @@ export function StatusBadge({ status }: { status: string }) {
 
 export function StreamIcon({ stream }: { stream: Stream }) {
   const kind = `${stream.type} ${stream.name}`.toLowerCase();
-  if (/heart|ecg|bpm/.test(kind)) return <Heart className="signal-heart" />;
+  if (/heart|ecg|bpm|rppg/.test(kind)) return <Heart className="signal-heart" />;
   if (/mouse/.test(kind)) return <MousePointer2 className="signal-input" />;
   if (/input|keyboard/.test(kind)) return <Keyboard className="signal-input" />;
   if (stream.type === "HeadTracking") return <ScanFace />;

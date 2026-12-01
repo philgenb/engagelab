@@ -12,6 +12,7 @@ from .live_stream import LiveStream
 from .lsl import describe, load_lsl
 from .sources.head_tracking import HEAD_TRACKING_SCHEMA
 from .sources.managed import Publisher, managed_publisher
+from .sources.rppg import RPPG_SCHEMA
 from .sources.video_control import VideoCaptureError, VideoClient
 from .storage import SessionStore, utc_now
 from .xdf import (
@@ -196,7 +197,7 @@ class Recorder:
                     now = lsl.local_clock()
                     video = VideoClient.from_info(info)
                     desc = info.desc()
-                    if desc.child_value("schema") == HEAD_TRACKING_SCHEMA:
+                    if desc.child_value("schema") in {HEAD_TRACKING_SCHEMA, RPPG_SCHEMA}:
                         required_webcams.add(desc.child_value("webcam_source_id"))
                     sources.append(
                         Source(
@@ -211,7 +212,9 @@ class Recorder:
                 if required_webcams - {
                     source.metadata["source_id"] for source in sources if source.video
                 }:
-                    raise ValueError("Select the matching Webcam stream to record Head tracking")
+                    raise ValueError(
+                        "Select the matching Webcam stream to record Head tracking or rPPG"
+                    )
                 marker_source = f"engagelab-session-{session_id}"
                 marker_info = lsl.StreamInfo(
                     "EngageLab session", "Markers", 1, 0, "string", marker_source
