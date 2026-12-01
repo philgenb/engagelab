@@ -125,8 +125,10 @@ and select both **Webcam** and **Head tracking** in the discovered sources.
 Enable **Estimate webcam pulse (rPPG)** in the Webcam settings to record estimated pulse
 in BPM and a spectral quality score. The first estimate needs 12 seconds of usable face
 video at an effective rate of at least 10 fps. Use 30 fps and even lighting for capture.
-The trailing measurement window ends at the published webcam timestamp. The quality
-score is a heuristic. Motion and lighting changes can affect the estimates.
+The trailing measurement window ends at the published webcam timestamp. Pulse estimation
+combines spectra from the forehead and both cheeks where usable. The quality score is
+the fraction of in-band power near the spectral peak. BPM is omitted below 0.55.
+Motion and lighting changes can affect the estimates.
 For a standalone publisher, use `engagelab webcam --rppg` and select both
 **Webcam** and **Webcam pulse (rPPG)**.
 
