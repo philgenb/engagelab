@@ -135,6 +135,14 @@ function TemplateDialog({ source, templates, disabled, onSave, onClose }: {
             </label>
             <p>Publishes pulse estimates and signal quality after 12 s of usable video. Use at least 10 fps.</p>
           </div>
+          <div className="template-field-wide">
+            <label className="template-feature-toggle">
+              <input type="checkbox" checked={webcam.settings.facial_expressions}
+                onChange={(event) => updateWebcam({ facial_expressions: event.currentTarget.checked })} />
+              Estimate facial expressions
+            </label>
+            <p>Records local model scores for seven visible facial expressions.</p>
+          </div>
         </>}
       </fieldset>
       <div className="dialog-actions">
@@ -149,12 +157,18 @@ export function SourceTemplates({ templates, change, disabled }: {
   templates: TemplateOptions; change: (templates: TemplateOptions) => void; disabled: boolean;
 }) {
   const [configuring, setConfiguring] = useState<TemplateName | null>(null);
+  const webcam = templates.webcam.settings;
   const summaries = {
     input_activity: `${templates.input_activity.windowSeconds} s analysis window${templates.input_activity.markerShortcut
       ? ` · ${formatShortcut(templates.input_activity.markerShortcut)}` : ""}`,
     screen: `Monitor ${templates.screen.settings.monitor} · ${templates.screen.settings.fps} fps`,
-    webcam: `Camera ${templates.webcam.settings.device} · ${templates.webcam.settings.fps} fps${templates.webcam.settings.head_tracking
-      ? " · Head tracking" : ""}${templates.webcam.settings.rppg ? " · rPPG" : ""}`,
+    webcam: [
+      `Camera ${webcam.device}`,
+      `${webcam.fps} fps`,
+      webcam.head_tracking && "Head tracking",
+      webcam.rppg && "rPPG",
+      webcam.facial_expressions && "Facial expressions",
+    ].filter(Boolean).join(" · "),
   };
 
   return <section className="panel">

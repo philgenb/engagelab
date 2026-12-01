@@ -46,6 +46,9 @@ def main() -> None:
     webcam.add_argument("--data-dir", type=Path)
     webcam.add_argument("--head-tracking", action="store_true", help="Publish head measurements")
     webcam.add_argument("--rppg", action="store_true", help="Publish webcam pulse estimates")
+    webcam.add_argument(
+        "--facial-expressions", action="store_true", help="Publish facial expression model scores"
+    )
     record = commands.add_parser("record", help="Record selected LSL streams")
     record.add_argument("--name", required=True)
     record.add_argument("--game", default="")
@@ -96,6 +99,7 @@ def main() -> None:
                 args.data_dir,
                 head_tracking=args.head_tracking,
                 rppg=args.rppg,
+                facial_expressions=args.facial_expressions,
             )
             run_webcam(stop, config)
         except (VideoCaptureError, ValueError) as exc:

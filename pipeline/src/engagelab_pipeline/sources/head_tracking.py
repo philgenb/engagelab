@@ -1,10 +1,9 @@
 """Derive two-dimensional head measurements from recorded webcam frames."""
 
-import logging
 import math
-from concurrent.futures import Future, ThreadPoolExecutor
 from pathlib import Path
 
+from .frame_analysis import FrameAnalysis
 from .rppg import WebcamPulse
 from .video_control import VideoCaptureError
 
@@ -58,63 +57,46 @@ class HeadTracking:
         self.detector = cv2.CascadeClassifier(str(model))
         if self.detector.empty():
             raise VideoCaptureError("Could not load the OpenCV webcam face detector")
-        self.executor: ThreadPoolExecutor | None = None
-        self.pending: Future[None] | None = None
+        self.worker = FrameAnalysis(
+            self._publish_frame, name="engagelab-head", interval=self.period if rppg is None else 0
+        )
         self.previous: tuple[float, float, float] | None = None
         self.face: tuple[float, float, float, float] | None = None
-        self.next_sample = 0.0
         self.next_detection = 0.0
 
     def start(self):
         """Start a fresh face measurement history for the camera session."""
-        self.pending = None
         self.previous = None
         self.face = None
-        self.next_sample = 0.0
         self.next_detection = 0.0
         if self.rppg is not None:
             self.rppg.reset()
-        self.executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="engagelab-head")
+        self.worker.start()
 
     def stop(self):
         """Finish the last submitted measurement before the XDF is closed."""
-        if self.executor is not None:
-            self.executor.shutdown(wait=True)
-            self.executor = None
-            self.pending = None
+        self.worker.stop()
 
     def submit(self, frame, stamp: float):
         """Sample within the rate limit and skip frames while detection is busy."""
-        if self.executor is None or stamp < self.next_sample:
-            return
-        if self.pending is not None and (not self.pending.done() or self.pending.exception()):
-            return
-        if self.rppg is None:
-            self.next_sample = stamp + self.period
-        self.pending = self.executor.submit(self._publish_frame, frame, stamp)
+        self.worker.submit(frame, stamp)
 
     def _publish_frame(self, frame, stamp: float):
         """Publish the result with capture time, regardless of inference latency."""
-        try:
-            moved = False
-            if stamp >= self.next_detection:
-                previous = self.face
-                head = self.measure(frame, stamp)
-                self.next_detection = stamp + self.period
-                if self.outlet is not None:
-                    self.outlet.push_sample(head, timestamp=stamp)
-                if previous is not None and self.face is not None:
-                    x, y, w, h = self.face
-                    px, py, pw, ph = previous
-                    shift = math.hypot(
-                        (x + w / 2 - px - pw / 2) / pw, (y + h / 2 - py - ph / 2) / ph
-                    )
-                    moved = shift > 0.2 or abs(w / pw - 1) > 0.2
-            if self.rppg is not None:
-                self.rppg.observe(frame, stamp, None if moved else self.face)
-        except Exception:
-            logging.getLogger(__name__).exception("Webcam face measurements stopped processing")
-            raise
+        moved = False
+        if stamp >= self.next_detection:
+            previous = self.face
+            head = self.measure(frame, stamp)
+            self.next_detection = stamp + self.period
+            if self.outlet is not None:
+                self.outlet.push_sample(head, timestamp=stamp)
+            if previous is not None and self.face is not None:
+                x, y, w, h = self.face
+                px, py, pw, ph = previous
+                shift = math.hypot((x + w / 2 - px - pw / 2) / pw, (y + h / 2 - py - ph / 2) / ph)
+                moved = shift > 0.2 or abs(w / pw - 1) > 0.2
+        if self.rppg is not None:
+            self.rppg.observe(frame, stamp, None if moved else self.face)
 
     def measure(self, frame, stamp: float) -> list[float]:
         """Measure the largest face and its stabilized image-plane movement."""

@@ -22,7 +22,7 @@ export function StreamIcon({ stream }: { stream: Stream }) {
   if (/heart|ecg|bpm|rppg/.test(kind)) return <Heart className="signal-heart" />;
   if (/mouse/.test(kind)) return <MousePointer2 className="signal-input" />;
   if (/input|keyboard/.test(kind)) return <Keyboard className="signal-input" />;
-  if (stream.type === "HeadTracking") return <ScanFace />;
+  if (stream.type === "HeadTracking" || stream.type === "FacialExpressions") return <ScanFace />;
   if (/video|camera|webcam|screen/.test(kind)) return <Video className="signal-game" />;
   if (/game|motion|flow/.test(kind)) return <Gamepad2 className="signal-game" />;
   return <Activity />;

@@ -8,6 +8,11 @@ from types import SimpleNamespace
 
 import pytest
 from engagelab_backend.app import create_app
+from engagelab_pipeline.sources.facial_expressions import (
+    LABELS,
+    REFERENCE_POINTS,
+    FacialExpressions,
+)
 from engagelab_pipeline.sources.head_tracking import HeadTracking
 from engagelab_pipeline.sources.screen import ScreenConfig, ScreenService
 from engagelab_pipeline.sources.video_control import (
@@ -158,8 +163,34 @@ def test_head_tracking_measures_position_and_resets_movement_when_face_is_lost()
     assert math.isnan(tracking.measure(frame, 1.3)[3])
 
 
+def test_facial_expressions_publishes_scores_or_missing_values_with_the_frame_timestamp():
+    cv2 = pytest.importorskip("cv2")
+    np = pytest.importorskip("numpy")
+    samples = []
+    analysis = FacialExpressions(
+        cv2,
+        SimpleNamespace(push_sample=lambda values, timestamp: samples.append((values, timestamp))),
+    )
+    frame = np.zeros((112, 112, 3), dtype=np.uint8)
+    analysis.publish(frame, 100)
+    assert samples[0][1] == 100
+    assert len(samples[0][0]) == len(LABELS)
+    assert all(map(math.isnan, samples[0][0]))
+
+    face = np.array([4, 4, 104, 104, *REFERENCE_POINTS.ravel(), 0.99], dtype=np.float32)
+    analysis.detector = SimpleNamespace(
+        setInputSize=lambda _size: None, detect=lambda _frame: (1, np.array([face]))
+    )
+    analysis.publish(frame, 100.25)
+    scores, timestamp = samples[1]
+    assert timestamp == 100.25
+    assert len(scores) == len(LABELS)
+    assert all(0 <= score <= 1 for score in scores)
+    assert sum(scores) == pytest.approx(1.0)
+
+
 @pytest.mark.integration
-def test_webcam_template_records_head_tracking_on_the_video_clock(tmp_path, monkeypatch):
+def test_webcam_template_records_derived_streams_on_the_video_clock(tmp_path, monkeypatch):
     cv2 = pytest.importorskip("cv2")
     pytest.importorskip("av")
     pytest.importorskip("PIL.Image")
@@ -175,31 +206,49 @@ def test_webcam_template_records_head_tracking_on_the_video_clock(tmp_path, monk
             detectMultiScale=lambda *_args, **_kwargs: next(detections, [(16, 8, 24, 24)]),
         ),
     )
+    scores = [0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0]
+    monkeypatch.setattr(FacialExpressions, "measure", lambda _analysis, _frame: scores)
     app = create_app(tmp_path)
     with TestClient(app) as client:
-        session = client.post("/api/sessions", json={"name": "Head tracking test"}).json()
+        session = client.post("/api/sessions", json={"name": "Webcam analysis test"}).json()
         base = f"/api/sessions/{session['id']}"
         response = client.post(
             f"{base}/start",
-            json={"webcam": {"width": 64, "height": 48, "head_tracking": True, "rppg": True}},
+            json={
+                "webcam": {
+                    "width": 64,
+                    "height": 48,
+                    "head_tracking": True,
+                    "rppg": True,
+                    "facial_expressions": True,
+                }
+            },
         )
         assert response.status_code == 200, response.text
-        webcam, head, rppg = response.json()["streams"]
+        webcam, head, rppg, expressions = response.json()["streams"]
         assert (webcam["type"], head["type"], head["channel_count"]) == (
             "Webcam",
             "HeadTracking",
             5,
         )
         assert (rppg["type"], rppg["channel_count"]) == ("RPPG", 2)
+        assert (expressions["type"], expressions["channel_count"]) == (
+            "FacialExpressions",
+            len(LABELS),
+        )
 
         deadline = time.monotonic() + 4
         while time.monotonic() < deadline:
-            live = client.get("/api/recording?include_live=true").json()["streams"][1]
-            if live["sample_count"] >= 3:
+            _, live_head, _, live_expressions = client.get(
+                "/api/recording?include_live=true"
+            ).json()["streams"]
+            if live_head["sample_count"] >= 3 and live_expressions["sample_count"] > 0:
                 break
             time.sleep(0.05)
-        assert live["sample_count"] >= 3
-        assert live["live"]["lanes"][-1]["label"] == "Face detected"
+        assert live_head["sample_count"] >= 3
+        assert live_head["live"]["lanes"][-1]["label"] == "Face detected"
+        assert live_expressions["sample_count"] > 0
+        assert [lane["label"] for lane in live_expressions["live"]["lanes"]] == list(LABELS)
         finished = client.post("/api/recording/stop").json()
         assert finished["status"] == "completed", finished.get("error")
         assert camera.released
@@ -213,11 +262,20 @@ def test_webcam_template_records_head_tracking_on_the_video_clock(tmp_path, monk
         assert len(pulse_times) > 0
         assert np.isnan(pulse[:, 0]).all()
         assert all(np.min(np.abs(video_times - stamp)) < 0.01 for stamp in pulse_times)
-        head_metrics, pulse_metrics = client.get(f"{base}/metrics").json()["streams"]
+        expression_values, expression_times = session_samples(
+            streams[expressions["uid"]], start, end
+        )
+        assert len(expression_times) > 0
+        assert expression_values[0].tolist() == scores
+        assert all(np.min(np.abs(video_times - stamp)) < 0.01 for stamp in expression_times)
+        head_metrics, pulse_metrics, expression_metrics = client.get(f"{base}/metrics").json()[
+            "streams"
+        ]
         assert head_metrics["name"] == "Head tracking"
         assert head_metrics["channels"][0]["label"] == "Head position X"
         assert any(value is None for _, value in head_metrics["channels"][0]["points"])
         assert pulse_metrics["channels"][0]["label"] == "rPPG signal quality"
+        assert [channel["label"] for channel in expression_metrics["channels"]] == list(LABELS)
 
 
 def test_webcam_and_screen_write_separate_videos_in_one_session(tmp_path, monkeypatch):

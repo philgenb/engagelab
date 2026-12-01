@@ -130,6 +130,12 @@ score is a heuristic. Motion and lighting changes can affect the estimates.
 For a standalone publisher, use `engagelab webcam --rppg` and select both
 **Webcam** and **Webcam pulse (rPPG)**.
 
+Enable **Estimate facial expressions** in the Webcam settings to record the local
+OpenCV Zoo model's seven expression scores at up to 4 Hz. The scores describe visible
+facial expressions and share the capture timestamps of the webcam video. Scores are
+missing when there is no detectable, alignable face. For a standalone publisher, use
+`engagelab webcam --facial-expressions` and select both **Webcam** and **Facial expressions**.
+
 The camera is opened only when an EngageLab session starts, and released on stop or capture
 failure. Merely running the publisher or discovering streams does not activate it.
 The webcam uses the same local control protocol, data directory and file layout as the

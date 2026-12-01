@@ -67,6 +67,7 @@ class WebcamTemplate(BaseModel):
     crf: int = 23
     head_tracking: bool = False
     rppg: bool = False
+    facial_expressions: bool = False
 
 
 class MarkerShortcutTemplate(BaseModel):

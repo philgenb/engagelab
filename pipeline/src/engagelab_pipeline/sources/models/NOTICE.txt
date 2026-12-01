@@ -1,0 +1,15 @@
+OpenCV Zoo pretrained model assets
+
+facial_expression_int8.onnx:
+  OpenCV Zoo facial_expression_recognition_mobilefacenet_2022july_int8.onnx
+  Copyright (C) 2022, Shenzhen Institute of Artificial Intelligence and Robotics for Society.
+  Licensed under the Apache License, Version 2.0 (LICENSE-APACHE-2.0.txt).
+  https://github.com/opencv/opencv_zoo/tree/main/models/facial_expression_recognition
+  SHA-256: f0d7093aff10e2638c734c5f18a6a7eabd2b9239b20bdb9b8090865a6f69a1ed
+
+face_detection_yunet.onnx:
+  OpenCV Zoo face_detection_yunet_2023mar.onnx
+  Copyright (c) 2020 Shiqi Yu.
+  Licensed under the MIT License (LICENSE-YUNET.txt).
+  https://github.com/opencv/opencv_zoo/tree/main/models/face_detection_yunet
+  SHA-256: 8f2383e4dd3cfbb4553ea8718107fc0423210dc964f9f4280604804ed2552fa4

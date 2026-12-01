@@ -9,6 +9,12 @@ from pathlib import Path
 from uuid import uuid4
 
 from ..lsl import load_lsl
+from .facial_expressions import (
+    MAX_EXPRESSION_RATE,
+    FacialExpressions,
+    create_expression_stream_info,
+)
+from .frame_analysis import FrameAnalysis
 from .head_tracking import MAX_RATE, HeadTracking, create_head_stream_info
 from .rppg import MIN_SAMPLE_RATE, WebcamPulse, create_rppg_stream_info
 from .video_control import WEBCAM_SCHEMA, VideoCaptureError, VideoServer
@@ -27,6 +33,7 @@ class WebcamConfig:
     data_dir: Path | None = None
     head_tracking: bool = False
     rppg: bool = False
+    facial_expressions: bool = False
 
     def __post_init__(self):
         """Validate the camera index, frame rate, and encoder settings."""
@@ -104,7 +111,7 @@ class WebcamService(VideoService):
         self.lsl = lsl
         self.camera = None
         self.pending = None
-        self.head_tracking: HeadTracking | None = None
+        self.analysis: list[HeadTracking | FrameAnalysis] = []
 
     def open_capture(self):
         """Open the camera, request its settings, and retain the first timed frame."""
@@ -128,8 +135,8 @@ class WebcamService(VideoService):
             if not ok or frame is None:
                 raise VideoCaptureError("Webcam opened but did not provide a frame")
             self.pending = (frame, stamp)
-            if self.head_tracking is not None:
-                self.head_tracking.start()
+            for worker in self.analysis:
+                worker.start()
         except Exception:
             self.close_capture()
             raise
@@ -140,8 +147,8 @@ class WebcamService(VideoService):
             self.camera.release()
             self.camera = None
         self.pending = None
-        if self.head_tracking is not None:
-            self.head_tracking.stop()
+        for worker in self.analysis:
+            worker.stop()
 
     def capture_frame(self, outlet):
         """Write the pending or next camera frame if a recording is active.
@@ -173,8 +180,8 @@ class WebcamService(VideoService):
                     )
                     image = canvas
                 self.write_image(image, stamp, outlet)
-                if self.head_tracking is not None:
-                    self.head_tracking.submit(frame, stamp)
+                for worker in self.analysis:
+                    worker.submit(frame, stamp)
             except Exception as exc:
                 self.error = f"Webcam recording failed: {exc}"
                 self.stop(self.session_id)
@@ -205,7 +212,18 @@ def run_webcam(stop: threading.Event, config: WebcamConfig, ready=None) -> None:
             uids.append(pulse_outlet.get_info().uid())
             pulse = WebcamPulse(pulse_outlet)
         if head_outlet is not None or pulse is not None:
-            service.head_tracking = HeadTracking(cv2, head_outlet, rate, rppg=pulse)
+            service.analysis.append(HeadTracking(cv2, head_outlet, rate, rppg=pulse))
+        if config.facial_expressions:
+            expression_rate = min(config.fps, MAX_EXPRESSION_RATE)
+            expression_info = create_expression_stream_info(lsl, info, expression_rate)
+            expression_outlet = lsl.StreamOutlet(expression_info, chunk_size=1, max_buffered=60)
+            expressions = FacialExpressions(cv2, expression_outlet)
+            service.analysis.append(
+                FrameAnalysis(
+                    expressions.publish, name="engagelab-expression", interval=1 / expression_rate
+                )
+            )
+            uids.append(expression_outlet.get_info().uid())
         if ready:
             ready(uids[0] if len(uids) == 1 else tuple(uids))
         print(
