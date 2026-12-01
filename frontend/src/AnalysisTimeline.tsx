@@ -35,6 +35,13 @@ function formatValue(value: number) {
   return value !== 0 && Math.abs(value) < 0.001 ? value.toExponential(1) : number.format(value);
 }
 
+function timelinePointerTime(event: MouseEvent<HTMLDivElement> | PointerEvent<HTMLDivElement>, start: number, end: number) {
+  const { currentTarget, clientX } = event;
+  const left = currentTarget.getBoundingClientRect().left + currentTarget.clientLeft;
+  const ratio = (clientX - left) / Math.max(1, currentTarget.clientWidth);
+  return start + Math.max(0, Math.min(1, ratio)) * (end - start);
+}
+
 function LabelTrack({ phase, title, events, heading, start, end, time, seek }: {
   phase: string; title: string; events: SessionMarker[]; heading: boolean; start: number; end: number;
   time: number; seek: (seconds: number) => void;
@@ -44,7 +51,7 @@ function LabelTrack({ phase, title, events, heading, start, end, time, seek }: {
   return <div className={`timeline-grid phase-track phase-${phase}`} aria-label={`${title} markers`}>
     {heading && <h3 className="session-label-heading">Session labels</h3>}
     <span className="phase-name">{title}</span>
-    <div className="phase-ribbon">
+    <div className="phase-ribbon" onClick={(event) => seek(timelinePointerTime(event, start, end))}>
       {intervals.map(([from, to], index) => from < end && to > start &&
         <span key={index} className="phase-interval" aria-hidden="true"
           style={{ left: `${position(Math.max(start, from))}%`, right: `${100 - position(Math.min(end, to))}%` }} />)}
@@ -53,7 +60,10 @@ function LabelTrack({ phase, title, events, heading, start, end, time, seek }: {
         const label = `${markerLabel(marker.label)} at ${formatTimelineTime(marker.seconds, 2)}`;
         const left = position(marker.seconds);
         return <button key={index} type="button" className="phase-marker" aria-label={`Jump to ${label}`}
-          style={{ left: `${left}%` }} onClick={() => seek(marker.seconds)}>
+          style={{ left: `${left}%` }} onClick={(event) => {
+            event.stopPropagation();
+            seek(marker.seconds);
+          }}>
           <span className="phase-marker-tooltip" aria-hidden="true" data-align={left <= 25 ? "start" : left >= 60 ? "end" : undefined}>
             {label}
           </span>
@@ -87,12 +97,8 @@ function Track({ channel, source, handle, rate, color, height, onResize, start, 
   const reading = nearest?.[1];
   const peak = plot.peak;
   const hasScale = Number.isFinite(plot.max);
-  const pointTime = (event: MouseEvent<HTMLDivElement> | PointerEvent<HTMLDivElement>) => {
-    const rect = event.currentTarget.getBoundingClientRect();
-    return start + Math.max(0, Math.min(1, (event.clientX - rect.left) / rect.width)) * (end - start);
-  };
   const seekOnPlot = (event: MouseEvent<HTMLDivElement>) => {
-    const seconds = pointTime(event);
+    const seconds = timelinePointerTime(event, start, end);
     if (channel.event_plot) {
       const point = nearestReading(channel.points, seconds, 0);
       const tolerance = 6 * (end - start) / event.currentTarget.clientWidth;
@@ -126,7 +132,7 @@ function Track({ channel, source, handle, rate, color, height, onResize, start, 
         {plot.min !== plot.max && <span>{formatValue(plot.min)}</span>}</>}
     </div>
     <div className="metric-plot" data-metric={channel.label}
-      onPointerMove={(event) => onHover(pointTime(event))}
+      onPointerMove={(event) => onHover(timelinePointerTime(event, start, end))}
       onPointerLeave={() => onHover(null)}
       onClick={seekOnPlot}>
       <svg viewBox="0 0 1000 100" preserveAspectRatio="none" role="img" aria-label={`${label} over time`}>
