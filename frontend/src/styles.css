@@ -423,9 +423,10 @@ input[type="checkbox"] { accent-color: var(--accent); width: 17px; height: 17px;
 .analysis-controls { display: grid; gap: 8px; }
 .analysis-toolbar { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
 .metric-filters, .timeline-zoom { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
-.metric-filters label, .timeline-zoom select { display: inline-flex; align-items: center; gap: 5px; min-height: 30px; background: var(--bg); border: 1px solid var(--border); border-radius: 6px; color: var(--text); padding: 4px 7px; font-size: 11px; }
-.metric-filters label { cursor: pointer; }
-.metric-filters input { margin: 0; accent-color: var(--accent); }
+.metric-filter, .timeline-zoom select { display: inline-flex; align-items: center; gap: 5px; min-height: 30px; background: var(--bg); border: 1px solid var(--border); border-radius: 6px; color: var(--text); padding: 4px 7px; font-size: 11px; }
+.metric-filter { cursor: pointer; }
+.metric-filter input { margin: 0; accent-color: var(--accent); }
+.timeline-zoom { margin-inline-start: auto; }
 .timeline-zoom .icon-button { width: 30px; height: 30px; }
 .timeline-grid { display: grid; grid-template-columns: var(--metric-label-width) var(--metric-scale-width) minmax(0, 1fr); gap: 6px; }
 .timeline-ruler { grid-column: 3; position: relative; height: 19px; color: var(--subtle); font-size: 10px; }
@@ -516,7 +517,8 @@ input[type="checkbox"] { accent-color: var(--accent); width: 17px; height: 17px;
 .input-window { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .input-window label { display: flex; gap: 6px; align-items: center; font-size: 12px; color: var(--muted); }
 .input-window input { width: 80px; min-height: 32px; }
-.input-display { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; }
+.input-display { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; width: fit-content; max-width: 100%; padding: 6px 8px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg); }
+.input-display .metric-filter { padding-inline: 0 4px; background: transparent; border-color: transparent; font-size: 12px; font-weight: 600; }
 .raw-events-toggle[aria-pressed="true"] { background: var(--accent-dim); color: var(--accent); }
 .raw-input-toolbar { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
 .raw-input-toolbar select { padding: 6px 8px; font-size: 11px; }

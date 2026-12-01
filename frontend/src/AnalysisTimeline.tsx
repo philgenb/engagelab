@@ -341,6 +341,7 @@ export function useAnalysisTimeline(sessionId: string | undefined, position: Tim
   if (!metrics) return { timeline: errorAlert ||
     <div className="analysis-status loading-state" role="status"><LoaderCircle className="spin" />Loading recorded metrics…</div> };
   const inputStreams = metrics.streams.filter((stream) => stream.input_window_seconds !== undefined);
+  const otherStreams = metrics.streams.filter((stream) => stream.input_window_seconds === undefined);
   const savedWindow = inputStreams[0]?.input_window_seconds;
   const visibleStreams = showRawInput ? metrics.streams.map((stream) => {
     if (!stream.raw_input_channels) return stream;
@@ -356,16 +357,18 @@ export function useAnalysisTimeline(sessionId: string | undefined, position: Tim
     const next = direction < 0 ? Math.ceil(start / width) - 1 : Math.floor(start / width) + 1;
     position.seek(Math.max(0, Math.min(duration, next * width)));
   };
+  const sourceFilter = (stream: MetricStream) => <label className="metric-filter" key={stream.uid}>
+    <input type="checkbox" checked={!hidden.includes(stream.uid)} onChange={(event) => {
+      const { checked } = event.currentTarget;
+      setHover(null);
+      setHidden((previous) => checked ? previous.filter((uid) => uid !== stream.uid) : [...previous, stream.uid]);
+    }} />{stream.name}
+  </label>;
   const controls = <div className="analysis-controls">
     {duration > 0 && <div className="analysis-toolbar">
-      <div className="metric-filters" role="group" aria-label="Visible data sources">
-        {visibleStreams.map((stream) => <label key={stream.uid}>
-          <input type="checkbox" checked={!hidden.includes(stream.uid)} onChange={(event) => {
-            setHover(null);
-            setHidden(event.target.checked ? hidden.filter((uid) => uid !== stream.uid) : [...hidden, stream.uid]);
-          }} />{stream.name}
-        </label>)}
-      </div>
+      {!!otherStreams.length && <div className="metric-filters" role="group" aria-label="Other data sources">
+        {otherStreams.map(sourceFilter)}
+      </div>}
       <div className="timeline-zoom">
         <button className="icon-button" type="button" aria-label="Previous time window"
           disabled={!zoom || start === 0} onClick={() => jumpWindow(-1)}><ChevronLeft size={16} /></button>
@@ -380,7 +383,8 @@ export function useAnalysisTimeline(sessionId: string | undefined, position: Tim
           disabled={!zoom || end === duration} onClick={() => jumpWindow(1)}><ChevronRight size={16} /></button>
       </div>
     </div>}
-    {savedWindow !== undefined && <div className="input-display" role="group" aria-label="Input Activity">
+    {savedWindow !== undefined && <div className="input-display" role="group" aria-label="Input Activity settings">
+      {duration > 0 && <div className="metric-filters">{inputStreams.map(sourceFilter)}</div>}
       <button type="button" className="button button-secondary button-small raw-events-toggle" aria-pressed={showRawInput}
         onClick={() => setShowRawInput((visible) => !visible)}>Show raw events</button>
       <form className="input-window" onSubmit={(event) => {
