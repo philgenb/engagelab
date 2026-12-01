@@ -448,6 +448,11 @@ input[type="checkbox"] { accent-color: var(--accent); width: 17px; height: 17px;
 .phase-marker::before { content: ""; position: absolute; inset-block: 3px; left: calc(50% - 1px); width: 2px; background: currentColor; }
 .phase-marker::after { content: ""; position: absolute; top: 2px; left: calc(50% - 3px); width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
 .phase-marker:hover { background: color-mix(in srgb, var(--phase-color) 20%, transparent); }
+.phase-marker:hover, .phase-marker:focus-visible { z-index: 3; }
+.phase-marker-tooltip { display: none; position: absolute; bottom: calc(100% + 6px); left: 50%; transform: translateX(-50%); width: max-content; max-width: min(230px, 42vw); padding: 5px 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--raised); color: var(--text); box-shadow: 0 4px 12px #0005; font-size: 11px; line-height: 1.4; overflow-wrap: anywhere; pointer-events: none; }
+.phase-marker-tooltip[data-align="start"] { left: 0; transform: none; }
+.phase-marker-tooltip[data-align="end"] { left: auto; right: 0; transform: none; }
+.phase-marker:hover .phase-marker-tooltip, .phase-marker:focus-visible .phase-marker-tooltip { display: block; }
 .metric-lane { position: relative; border-bottom: 1px solid var(--border); }
 .metric-lane[data-dragging] { opacity: .5; }
 .metric-lane[data-drop]::after { content: ""; position: absolute; inset-inline: 0; height: 2px; background: var(--accent); pointer-events: none; z-index: 1; }
@@ -513,8 +518,10 @@ input[type="checkbox"] { accent-color: var(--accent); width: 17px; height: 17px;
 .template-field-wide p { margin-top: 8px; font-size: 12px; }
 .session-study-info { margin-bottom: 16px; }
 .experiment-markers { display: flex; flex-wrap: wrap; gap: 8px; }
+.experiment-markers .button[data-used] { background: var(--accent-dim); border-color: #3a6664; color: var(--accent); box-shadow: 0 0 8px #7edacd19; }
+.experiment-markers .button[data-used]:hover:not(:disabled) { border-color: var(--accent); }
 .custom-marker-preset { max-width: 100%; overflow-wrap: anywhere; white-space: normal; }
-.custom-marker-form { position: relative; flex: 1 1 150px; max-width: 100%; min-width: 0; }
+.custom-marker-form { position: relative; flex: 0 1 145px; max-width: 100%; min-width: 0; }
 .custom-marker-form input { width: 100%; min-height: 32px; padding: 5px 30px 5px 8px; font-size: 12px; }
 .custom-marker-clear { position: absolute; inset-block: 0; inset-inline-end: 0; display: grid; place-items: center; width: 30px; padding: 0; border: 0; background: transparent; color: var(--muted); }
 .custom-marker-clear:hover { color: var(--text); }

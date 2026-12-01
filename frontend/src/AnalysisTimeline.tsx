@@ -51,8 +51,13 @@ function LabelTrack({ phase, title, events, heading, start, end, time, seek }: {
       <span className="timeline-cursor" style={{ left: `${position(time)}%` }} aria-hidden="true" />
       {events.filter((marker) => marker.seconds >= start && marker.seconds <= end).map((marker, index) => {
         const label = `${markerLabel(marker.label)} at ${formatTimelineTime(marker.seconds, 2)}`;
+        const left = position(marker.seconds);
         return <button key={index} type="button" className="phase-marker" aria-label={`Jump to ${label}`}
-          title={label} style={{ left: `${position(marker.seconds)}%` }} onClick={() => seek(marker.seconds)} />;
+          style={{ left: `${left}%` }} onClick={() => seek(marker.seconds)}>
+          <span className="phase-marker-tooltip" aria-hidden="true" data-align={left <= 25 ? "start" : left >= 60 ? "end" : undefined}>
+            {label}
+          </span>
+        </button>;
       })}
     </div>
   </div>;

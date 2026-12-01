@@ -30,12 +30,10 @@ export function ExperimentMarkers({ session, elapsed, busy }: {
   const [latest, setLatest] = useState<SessionMarker>();
   const [error, setError] = useState("");
   const [draft, setDraft] = useState("");
-  const [customLabels, setCustomLabels] = useState<string[]>([]);
+  const [placedLabels, setPlacedLabels] = useState<string[]>([]);
   const savedMarkers = session.markers ?? [];
-  const presets = [...new Set([
-    ...savedMarkers.map(({ label }) => label).filter((label) => !isPhaseMarker(label)),
-    ...customLabels,
-  ])];
+  const usedLabels = new Set([...savedMarkers.map(({ label }) => label), ...placedLabels]);
+  const presets = [...usedLabels].filter((label) => !isPhaseMarker(label));
   const saved = savedMarkers.at(-1);
   const last = latest && latest.seconds >= (saved?.seconds ?? 0) ? latest : saved;
   const baselineLabel = (label: string) => label === "baseline_start" || label === "baseline_end";
@@ -53,7 +51,7 @@ export function ExperimentMarkers({ session, elapsed, busy }: {
         method: "POST", body: JSON.stringify({ label, custom }),
       });
       setLatest(marker);
-      if (custom) setCustomLabels((previous) => previous.includes(marker.label) ? previous : [...previous, marker.label]);
+      setPlacedLabels((previous) => previous.includes(marker.label) ? previous : [...previous, marker.label]);
       return true;
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : "Could not save marker");
@@ -72,8 +70,10 @@ export function ExperimentMarkers({ session, elapsed, busy }: {
     <div className="panel-heading"><h2>Session markers</h2></div>
     <div className="experiment-markers">
       {labels.map(([value, label]) => <button type="button" className="button button-secondary button-small"
+        data-used={usedLabels.has(value) || undefined} title={usedLabels.has(value) ? "Used in this session" : undefined}
         key={value} disabled={busy || pending} onClick={() => void mark(value)}>{label}</button>)}
       {presets.map((label) => <button type="button" className="button button-secondary button-small custom-marker-preset"
+        data-used title="Used in this session"
         key={label} disabled={busy || pending} onClick={() => void mark(label, true)}>{label}</button>)}
       <form className="custom-marker-form" onSubmit={async (event) => {
         event.preventDefault();
