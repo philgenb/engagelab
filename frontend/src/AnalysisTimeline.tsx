@@ -317,7 +317,7 @@ export function useAnalysisTimeline(sessionId: string | undefined, position: Tim
   const [error, setError] = useState("");
   const [attempt, setAttempt] = useState(0);
   const [windowSeconds, setWindowSeconds] = useState<number>();
-  const [showRawInput, setShowRawInput] = useState(false);
+  const [showRawInput, setShowRawInput] = useState(true);
   const [zoom, setZoom] = useState(0);
   const [hidden, setHidden] = useState<string[]>([]);
   const [hover, setHover] = useState<number | null>(null);
