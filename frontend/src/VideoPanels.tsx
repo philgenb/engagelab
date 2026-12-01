@@ -44,6 +44,7 @@ function RecordedStage({ session, sources, view }: {
   const [loadedFrames, setLoadedFrames] = useState<Record<number, number>>({});
   const [retry, setRetry] = useState(0);
   const cursor = useRef(0);
+  const scrubbing = useRef(false);
   const media = useRef(new Map<number, HTMLVideoElement>());
   const duration = session.duration_seconds || 0;
   const available = useMemo(() => sources.filter(({ stream }) => stream.video_status === "ready"), [sources]);
@@ -69,6 +70,7 @@ function RecordedStage({ session, sources, view }: {
     if (!engine) return;
     engine.rate = rate;
   }, [engine, rate]);
+  useEffect(() => { scrubbing.current = false; }, [view, session.id]);
   useEffect(() => {
     if (!engine || !playing) { engine?.pause(); return; }
     engine.play();
@@ -76,8 +78,13 @@ function RecordedStage({ session, sources, view }: {
     let previous = performance.now();
     let painted = 0;
     const animate = (now: number) => {
-      engine.tick((now - previous) / 1000);
+      const elapsed = now - previous;
       previous = now;
+      if (scrubbing.current) {
+        frame = requestAnimationFrame(animate);
+        return;
+      }
+      engine.tick(elapsed / 1000);
       if (now - painted > 80 || !engine.playing) {
         cursor.current = engine.time;
         setTime(engine.time); setBuffering(engine.buffering); painted = now;
@@ -119,7 +126,10 @@ function RecordedStage({ session, sources, view }: {
     setTime(next);
   }
   const position = { duration, time, seek };
-  const analysis = useAnalysisTimeline(view === "analysis" ? session.id : undefined, position);
+  const analysis = useAnalysisTimeline(view === "analysis" ? session.id : undefined, position, (active) => {
+    scrubbing.current = active;
+    if (active) setBuffering(false);
+  });
   function video(source: VideoSource) {
     if (source.stream.video_status !== "ready") return <div className="source-unavailable">
       <TriangleAlert size={20} /><span>{source.stream.video_error || "No video available"}</span></div>;

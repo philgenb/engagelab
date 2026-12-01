@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import type { CSSProperties, MouseEvent, PointerEvent, ReactNode } from "react";
+import type { CSSProperties, HTMLAttributes, PointerEvent, ReactNode } from "react";
 import { ChevronLeft, ChevronRight, GripVertical, LoaderCircle, TriangleAlert } from "lucide-react";
 import { request } from "./api";
 import { EmptyState } from "./components";
@@ -35,23 +35,30 @@ function formatValue(value: number) {
   return value !== 0 && Math.abs(value) < 0.001 ? value.toExponential(1) : number.format(value);
 }
 
-function timelinePointerTime(event: MouseEvent<HTMLDivElement> | PointerEvent<HTMLDivElement>, start: number, end: number) {
+function timelinePointerTime(event: PointerEvent<HTMLDivElement>, start: number, end: number) {
   const { currentTarget, clientX } = event;
   const left = currentTarget.getBoundingClientRect().left + currentTarget.clientLeft;
   const ratio = (clientX - left) / Math.max(1, currentTarget.clientWidth);
   return start + Math.max(0, Math.min(1, ratio)) * (end - start);
 }
 
-function LabelTrack({ phase, title, events, heading, start, end, time, seek }: {
+type TimelineSurface = Pick<HTMLAttributes<HTMLDivElement>, "onPointerDown" | "onPointerMove" |
+  "onPointerUp" | "onPointerCancel" | "onLostPointerCapture" | "onPointerLeave">;
+type ScrubHandlers = (options?: {
+  preview?: boolean;
+  snap?: (seconds: number, tolerance: number) => number;
+}) => TimelineSurface;
+
+function LabelTrack({ phase, title, events, heading, start, end, time, seek, scrubHandlers }: {
   phase: string; title: string; events: SessionMarker[]; heading: boolean; start: number; end: number;
-  time: number; seek: (seconds: number) => void;
+  time: number; seek: (seconds: number) => void; scrubHandlers: ScrubHandlers;
 }) {
   const position = (seconds: number) => (seconds - start) / (end - start) * 100;
   const intervals = phase === "custom" ? [] : phaseIntervals(events, phase);
   return <div className={`timeline-grid phase-track phase-${phase}`} aria-label={`${title} markers`}>
     {heading && <h3 className="session-label-heading">Session labels</h3>}
     <span className="phase-name">{title}</span>
-    <div className="phase-ribbon" onClick={(event) => seek(timelinePointerTime(event, start, end))}>
+    <div className="phase-ribbon" {...scrubHandlers()}>
       {intervals.map(([from, to], index) => from < end && to > start &&
         <span key={index} className="phase-interval" aria-hidden="true"
           style={{ left: `${position(Math.max(start, from))}%`, right: `${100 - position(Math.min(end, to))}%` }} />)}
@@ -60,9 +67,9 @@ function LabelTrack({ phase, title, events, heading, start, end, time, seek }: {
         const label = `${markerLabel(marker.label)} at ${formatTimelineTime(marker.seconds, 2)}`;
         const left = position(marker.seconds);
         return <button key={index} type="button" className="phase-marker" aria-label={`Jump to ${label}`}
+          data-marker-time={marker.seconds}
           style={{ left: `${left}%` }} onClick={(event) => {
-            event.stopPropagation();
-            seek(marker.seconds);
+            if (event.detail === 0) seek(marker.seconds);
           }}>
           <span className="phase-marker-tooltip" aria-hidden="true" data-align={left <= 25 ? "start" : left >= 60 ? "end" : undefined}>
             {label}
@@ -73,11 +80,11 @@ function LabelTrack({ phase, title, events, heading, start, end, time, seek }: {
   </div>;
 }
 
-function Track({ channel, source, handle, rate, color, height, onResize, start, end, time, hover, onHover, seek }: {
+function Track({ channel, source, handle, rate, color, height, onResize, start, end, time, hover, onHover, seek, scrubHandlers }: {
   channel: MetricChannel; source?: string; handle?: ReactNode; rate: number; color: string;
   height: number; onResize: (height: number) => void;
   start: number; end: number; time: number; hover: number | null;
-  onHover: (seconds: number | null) => void; seek: (seconds: number) => void;
+  onHover: (seconds: number | null) => void; seek: (seconds: number) => void; scrubHandlers: ScrubHandlers;
 }) {
   const plot = useMemo(() => channel.event_plot
     ? eventPlot(channel.points, start, end)
@@ -97,17 +104,10 @@ function Track({ channel, source, handle, rate, color, height, onResize, start, 
   const reading = nearest?.[1];
   const peak = plot.peak;
   const hasScale = Number.isFinite(plot.max);
-  const seekOnPlot = (event: MouseEvent<HTMLDivElement>) => {
-    const seconds = timelinePointerTime(event, start, end);
-    if (channel.event_plot) {
-      const point = nearestReading(channel.points, seconds, 0);
-      const tolerance = 6 * (end - start) / event.currentTarget.clientWidth;
-      if (point && point[0] >= start && point[0] <= end && Math.abs(point[0] - seconds) <= tolerance) {
-        seek(point[0]);
-        return;
-      }
-    }
-    seek(seconds);
+  const snapToEvent = (seconds: number, tolerance: number) => {
+    const point = nearestReading(channel.points, seconds, 0);
+    return point && point[0] >= start && point[0] <= end && Math.abs(point[0] - seconds) <= tolerance
+      ? point[0] : seconds;
   };
   return <div className="timeline-grid metric-track" style={{ "--metric-plot-height": `${plotHeight}px` } as CSSProperties}>
     <div className="metric-track-label">
@@ -132,9 +132,7 @@ function Track({ channel, source, handle, rate, color, height, onResize, start, 
         {plot.min !== plot.max && <span>{formatValue(plot.min)}</span>}</>}
     </div>
     <div className="metric-plot" data-metric={channel.label}
-      onPointerMove={(event) => onHover(timelinePointerTime(event, start, end))}
-      onPointerLeave={() => onHover(null)}
-      onClick={seekOnPlot}>
+      {...scrubHandlers({ preview: true, snap: channel.event_plot ? snapToEvent : undefined })}>
       <svg viewBox="0 0 1000 100" preserveAspectRatio="none" role="img" aria-label={`${label} over time`}>
         <path d={plot.path} stroke={color} fill="none" strokeWidth="1.7" strokeLinecap="round"
           strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
@@ -201,9 +199,9 @@ function readTrackHeights(key: string): Record<string, number> {
   return {};
 }
 
-function Timeline({ sessionId, streams, markers, start, end, hidden, hover, onHover, time, seek }: Pick<TimelinePosition, "time" | "seek"> & {
+function Timeline({ sessionId, streams, markers, start, end, hidden, hover, onHover, time, seek, onScrub }: Pick<TimelinePosition, "time" | "seek"> & {
   sessionId: string; streams: MetricStream[]; markers: SessionMarker[]; start: number; end: number;
-  hidden: string[]; hover: number | null; onHover: (seconds: number | null) => void;
+  hidden: string[]; hover: number | null; onHover: (seconds: number | null) => void; onScrub: (active: boolean) => void;
 }) {
   const storageKey = `engagelab.track-order.v1:${sessionId}`;
   const heightKey = `engagelab.track-heights.v1:${sessionId}`;
@@ -213,6 +211,42 @@ function Timeline({ sessionId, streams, markers, start, end, hidden, hover, onHo
   const [drag, setDrag] = useState<{ id: string; drop: TrackDrop | null } | null>(null);
   const list = useRef<HTMLDivElement>(null);
   const gesture = useRef<{ id: string; pointerId: number; startY: number; active: boolean } | null>(null);
+  const scrub = useRef<{ pointerId: number; x: number } | null>(null);
+  const moveScrub = (event: PointerEvent<HTMLDivElement>) => {
+    const current = scrub.current;
+    if (current?.pointerId !== event.pointerId || current.x === event.clientX) return;
+    current.x = event.clientX;
+    seek(timelinePointerTime(event, start, end));
+  };
+  const endScrub = (event: PointerEvent<HTMLDivElement>) => {
+    if (scrub.current?.pointerId !== event.pointerId) return;
+    scrub.current = null;
+    onScrub(false);
+  };
+  const scrubHandlers: ScrubHandlers = ({ preview = false, snap } = {}) => ({
+    onPointerDown(event) {
+      if (!event.isPrimary || event.button !== 0 || scrub.current) return;
+      event.currentTarget.setPointerCapture(event.pointerId);
+      scrub.current = { pointerId: event.pointerId, x: event.clientX };
+      onHover(null);
+      onScrub(true);
+      const markerTime = (event.target as Element).closest<HTMLElement>("[data-marker-time]")?.dataset.markerTime;
+      const seconds = timelinePointerTime(event, start, end);
+      const tolerance = 6 * (end - start) / Math.max(1, event.currentTarget.clientWidth);
+      seek(markerTime === undefined ? snap?.(seconds, tolerance) ?? seconds : Number(markerTime));
+    },
+    onPointerMove(event) {
+      if (scrub.current) moveScrub(event);
+      else if (preview) onHover(timelinePointerTime(event, start, end));
+    },
+    onPointerUp(event) {
+      moveScrub(event);
+      endScrub(event);
+    },
+    onPointerCancel: endScrub,
+    onLostPointerCapture: endScrub,
+    onPointerLeave: preview ? () => onHover(null) : undefined,
+  });
   const tracks = new Map(streams.flatMap((stream, index) => stream.channels.map((channel) => [
     JSON.stringify([stream.uid, channel.index]), { stream, channel, color: colors[(index + channel.index) % colors.length] },
   ] as const)));
@@ -281,14 +315,14 @@ function Timeline({ sessionId, streams, markers, start, end, hidden, hover, onHo
   return <div className="metric-timeline">
     <h2 className="sr-only">Timeline</h2>
     <div className="timeline-grid">
-      <div className="timeline-ruler mono" aria-hidden="true">{[0, 0.25, 0.5, 0.75, 1].map((fraction) =>
+      <div className="timeline-ruler mono" aria-hidden="true" {...scrubHandlers()}>{[0, 0.25, 0.5, 0.75, 1].map((fraction) =>
         <span key={fraction} style={{ left: `${fraction * 100}%` }}>
           {formatTimelineTime(start + fraction * (end - start), end - start < 6 ? 1 : 0)}
         </span>)}</div>
     </div>
     {!!labelTracks.length && <div className="phase-tracks">
       {labelTracks.map(({ key, title, events }, index) => <LabelTrack key={key} phase={key} title={title}
-        heading={index === 0} events={events} start={start} end={end} time={time} seek={seek} />)}
+        heading={index === 0} events={events} start={start} end={end} time={time} seek={seek} scrubHandlers={scrubHandlers} />)}
     </div>}
     <span className="sr-only" aria-live="polite">{announcement}</span>
     {!!tracks.size && (!visible.length
@@ -299,7 +333,7 @@ function Timeline({ sessionId, streams, markers, start, end, hidden, hover, onHo
           data-drop={drag?.drop?.target === id ? drag.drop.insertion : undefined}>
           <Track channel={channel} source={streams.length > 1 ? stream.name : undefined} rate={stream.nominal_srate}
             height={heights[id] ?? COMPACT_TRACK_HEIGHT} onResize={(height) => saveHeight(id, height)}
-            color={color} start={start} end={end} time={time} hover={hover} onHover={onHover} seek={seek}
+            color={color} start={start} end={end} time={time} hover={hover} onHover={onHover} seek={seek} scrubHandlers={scrubHandlers}
             handle={visible.length > 1 && <button type="button" className="metric-grip"
               aria-label={`Reorder ${channelLabel(channel.label)} (${stream.name})`}
               aria-keyshortcuts="ArrowUp ArrowDown" title="Drag to reorder or use the arrow keys"
@@ -326,7 +360,7 @@ function Timeline({ sessionId, streams, markers, start, end, hidden, hover, onHo
   </div>;
 }
 
-export function useAnalysisTimeline(sessionId: string | undefined, position: TimelinePosition) {
+export function useAnalysisTimeline(sessionId: string | undefined, position: TimelinePosition, setScrubbing: (active: boolean) => void) {
   const [metrics, setMetrics] = useState<SessionMetrics | null>(null);
   const [error, setError] = useState("");
   const [attempt, setAttempt] = useState(0);
@@ -335,6 +369,10 @@ export function useAnalysisTimeline(sessionId: string | undefined, position: Tim
   const [zoom, setZoom] = useState(0);
   const [hidden, setHidden] = useState<string[]>([]);
   const [hover, setHover] = useState<number | null>(null);
+  const [scrubWindow, setScrubWindow] = useState<{ start: number; end: number } | null>(null);
+  useEffect(() => {
+    if (!sessionId) setScrubWindow(null);
+  }, [sessionId]);
   useEffect(() => {
     if (!sessionId) return;
     const controller = new AbortController();
@@ -364,7 +402,11 @@ export function useAnalysisTimeline(sessionId: string | undefined, position: Tim
   if (!metrics.streams.length && !metrics.markers.length) return { timeline: <EmptyState title="No recorded metrics"
     description="Record a source with numeric measurements, such as Input Activity, to see it here." /> };
   const duration = metrics.duration_seconds;
-  const { start, end } = timelineWindow(duration, position.time, zoom);
+  const { start, end } = scrubWindow ?? timelineWindow(duration, position.time, zoom);
+  const onScrub = (active: boolean) => {
+    setScrubbing(active);
+    setScrubWindow(active ? { start, end } : null);
+  };
   const jumpWindow = (direction: number) => {
     setHover(null);
     const width = end - start;
@@ -417,6 +459,6 @@ export function useAnalysisTimeline(sessionId: string | undefined, position: Tim
   return {
     controls,
     timeline: duration > 0 && <Timeline key={sessionId} sessionId={sessionId} streams={visibleStreams} markers={metrics.markers} start={start} end={end}
-      time={position.time} seek={position.seek} hidden={hidden} hover={hover} onHover={setHover} />,
+      time={position.time} seek={position.seek} hidden={hidden} hover={hover} onHover={setHover} onScrub={onScrub} />,
   };
 }
