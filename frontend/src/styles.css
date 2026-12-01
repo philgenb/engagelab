@@ -423,12 +423,14 @@ input[type="checkbox"] { accent-color: var(--accent); width: 17px; height: 17px;
 .analysis-controls { display: grid; gap: 8px; }
 .analysis-toolbar { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
 .metric-filters, .timeline-zoom { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
-.metric-filter, .timeline-zoom select { display: inline-flex; align-items: center; gap: 5px; min-height: 30px; background: var(--bg); border: 1px solid var(--border); border-radius: 6px; color: var(--text); padding: 4px 7px; font-size: 11px; }
+.metric-filter, .timeline-zoom select, .timeline-marker-select { display: inline-flex; align-items: center; gap: 5px; min-height: 30px; background: var(--bg); border: 1px solid var(--border); border-radius: 6px; color: var(--text); padding: 4px 7px; font-size: 11px; }
 .metric-filter { cursor: pointer; }
 .metric-filter input { margin: 0; accent-color: var(--accent); }
 .timeline-zoom { margin-inline-start: auto; }
 .timeline-zoom .icon-button { width: 30px; height: 30px; }
 .timeline-grid { display: grid; grid-template-columns: var(--metric-label-width) var(--metric-scale-width) minmax(0, 1fr); gap: 6px; }
+.timeline-header { align-items: end; }
+.timeline-marker-select { grid-column: 1 / 3; width: 100%; max-width: 144px; min-height: 26px; padding-block: 2px; margin-bottom: 4px; }
 .timeline-ruler { grid-column: 3; position: relative; height: 19px; color: var(--subtle); font-size: 10px; }
 .timeline-ruler span { position: absolute; top: 2px; white-space: nowrap; transform: translateX(-50%); }
 .timeline-ruler span:first-child { transform: none; }
@@ -438,7 +440,6 @@ input[type="checkbox"] { accent-color: var(--accent); width: 17px; height: 17px;
 .phase-baseline { --phase-color: #91b8f5; }
 .phase-game { --phase-color: #edc17e; }
 .phase-questionnaire { --phase-color: #d4b2ed; }
-.analysis-marker-button { color: var(--phase-color, var(--text)); }
 .phase-name { grid-column: 1 / 3; text-align: right; color: var(--phase-color); font-size: 10px; font-weight: 600; }
 .phase-ribbon { grid-column: 3; position: relative; min-height: 18px; border: 1px solid var(--border); border-radius: 4px; background: var(--bg); }
 .phase-interval { position: absolute; inset-block: 3px; border-radius: 3px; background: color-mix(in srgb, var(--phase-color) 28%, transparent); }

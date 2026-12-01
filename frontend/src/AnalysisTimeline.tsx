@@ -266,7 +266,18 @@ function Timeline({ sessionId, streams, markers, start, end, hidden, hover, onHo
   };
   return <div className="metric-timeline">
     <h2 className="sr-only">Timeline</h2>
-    <div className="timeline-grid">
+    <div className="timeline-grid timeline-header">
+      {!!markers.length && <select className="timeline-marker-select" aria-label="Jump to session marker" value="" onChange={(event) => {
+        if (event.currentTarget.value === "") return;
+        const marker = markers[Number(event.currentTarget.value)];
+        onHover(null);
+        seek(marker.seconds);
+      }}>
+        <option value="" disabled>Jump to marker</option>
+        {markers.map((marker, index) => <option key={index} value={index}>
+          {formatTimelineTime(marker.seconds, 2)} · {markerLabel(marker.label)}
+        </option>)}
+      </select>}
       <div className="timeline-ruler mono" aria-hidden="true">{[0, 0.25, 0.5, 0.75, 1].map((fraction) =>
         <span key={fraction} style={{ left: `${fraction * 100}%` }}>
           {formatTimelineTime(start + fraction * (end - start), end - start < 6 ? 1 : 0)}
@@ -397,13 +408,6 @@ export function useAnalysisTimeline(sessionId: string | undefined, position: Tim
         </label>
         <button type="submit" className="button button-secondary button-small">Apply</button>
       </form>
-    </div>}
-    {!!metrics.markers.length && <div className="experiment-markers" role="group" aria-label="Session markers">
-        {metrics.markers.map((marker, index) => <button
-          className={`button button-secondary button-small analysis-marker-button phase-${marker.label.split("_")[0]}`}
-          key={index} type="button" onClick={() => position.seek(marker.seconds)}>
-          {markerLabel(marker.label)} <span className="mono">{formatTimelineTime(marker.seconds, 1)}</span>
-        </button>)}
     </div>}
     {errorAlert}
   </div>;
