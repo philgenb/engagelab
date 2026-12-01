@@ -49,20 +49,21 @@ type ScrubHandlers = (options?: {
   snap?: (seconds: number, tolerance: number) => number;
 }) => TimelineSurface;
 
-function LabelTrack({ phase, title, events, heading, start, end, time, seek, scrubHandlers }: {
+function LabelTrack({ phase, title, events, heading, start, end, time, hover, seek, scrubHandlers }: {
   phase: string; title: string; events: SessionMarker[]; heading: boolean; start: number; end: number;
-  time: number; seek: (seconds: number) => void; scrubHandlers: ScrubHandlers;
+  time: number; hover: number | null; seek: (seconds: number) => void; scrubHandlers: ScrubHandlers;
 }) {
   const position = (seconds: number) => (seconds - start) / (end - start) * 100;
   const intervals = phase === "custom" ? [] : phaseIntervals(events, phase);
   return <div className={`timeline-grid phase-track phase-${phase}`} aria-label={`${title} markers`}>
     {heading && <h3 className="session-label-heading">Session labels</h3>}
     <span className="phase-name">{title}</span>
-    <div className="phase-ribbon" {...scrubHandlers()}>
+    <div className="phase-ribbon" {...scrubHandlers({ preview: true })}>
       {intervals.map(([from, to], index) => from < end && to > start &&
         <span key={index} className="phase-interval" aria-hidden="true"
           style={{ left: `${position(Math.max(start, from))}%`, right: `${100 - position(Math.min(end, to))}%` }} />)}
       <span className="timeline-cursor" style={{ left: `${position(time)}%` }} aria-hidden="true" />
+      {hover != null && <span className="timeline-probe" style={{ left: `${position(hover)}%` }} aria-hidden="true" />}
       {events.filter((marker) => marker.seconds >= start && marker.seconds <= end).map((marker, index) => {
         const label = `${markerLabel(marker.label)} at ${formatTimelineTime(marker.seconds, 2)}`;
         const left = position(marker.seconds);
@@ -322,7 +323,7 @@ function Timeline({ sessionId, streams, markers, start, end, hidden, hover, onHo
     </div>
     {!!labelTracks.length && <div className="phase-tracks">
       {labelTracks.map(({ key, title, events }, index) => <LabelTrack key={key} phase={key} title={title}
-        heading={index === 0} events={events} start={start} end={end} time={time} seek={seek} scrubHandlers={scrubHandlers} />)}
+        heading={index === 0} events={events} start={start} end={end} time={time} hover={hover} seek={seek} scrubHandlers={scrubHandlers} />)}
     </div>}
     <span className="sr-only" aria-live="polite">{announcement}</span>
     {!!tracks.size && (!visible.length
