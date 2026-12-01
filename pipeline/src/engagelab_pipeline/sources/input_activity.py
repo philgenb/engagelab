@@ -4,19 +4,28 @@ import logging
 import math
 import sys
 from collections.abc import Callable
+from enum import Enum
 from threading import Event, Lock, Thread
 from uuid import uuid4
 
 from ..lsl import load_lsl
 
-INPUT_EVENT_SCHEMA = "engagelab.input-events.v1"
+INPUT_EVENT_SCHEMA = "engagelab.input-events.v2"
+KEY_RELEASE_CHANNEL = 5
 CHANNELS = (
     ("key_presses", "count"),
     ("mouse_clicks", "count"),
     ("mouse_distance_px", "px"),
     ("mouse_button", "code"),
     ("mouse_button_state", "state"),
+    ("key_releases", "count"),
+    ("keys_held", "count"),
+    ("key_hold_seconds", "s"),
 )
+INPUT_EVENT_CHANNEL_COUNTS = {
+    "engagelab.input-events.v1": 5,
+    INPUT_EVENT_SCHEMA: len(CHANNELS),
+}
 MOUSE_BUTTONS = {"left": 1, "right": 2, "middle": 3, "x1": 4, "x2": 5}
 MACOS_INPUT_PERMISSION = (
     "Allow Input Monitoring for the app launching EngageLab in "
@@ -29,7 +38,7 @@ class InputCaptureError(RuntimeError):
 
 
 class InputActivity:
-    """Timestamp and publish events as the input listeners deliver them."""
+    """Timestamp and publish input events, discarding repeated key-downs."""
 
     def __init__(self, clock: Callable[[], float], publish: Callable):
         """Keep a shared clock, outlet, and pointer position for the callbacks."""
@@ -37,18 +46,50 @@ class InputActivity:
         self._publish = publish
         self._lock = Lock()
         self._previous_position: tuple[float, float] | None = None
+        self._pressed_keys: dict[object, float] = {}
 
-    def key_pressed(self, *_event) -> None:
-        """Publish a key-down event without retaining the key identity."""
+    @staticmethod
+    def _key_identity(key):
+        """Prefer the key code over the character, which can change with modifiers."""
+        if isinstance(key, Enum):
+            return key
+        code = getattr(key, "vk", None)
+        return key if code is None else code
+
+    def key_pressed(self, key, *_event) -> None:
+        """Publish the first key-down until that key is released."""
+        if key is None:
+            return
+        identity = self._key_identity(key)
         with self._lock:
-            self._publish([1, 0, 0, 0, 0], timestamp=self._clock())
+            if identity in self._pressed_keys:
+                return
+            stamp = self._clock()
+            self._pressed_keys[identity] = stamp
+            self._publish([1, 0, 0, 0, 0, 0, len(self._pressed_keys), 0], timestamp=stamp)
+
+    def key_released(self, key, *_event) -> None:
+        """Publish the release and elapsed hold time for a known press."""
+        if key is None:
+            return
+        identity = self._key_identity(key)
+        with self._lock:
+            started = self._pressed_keys.pop(identity, None)
+            if started is None:
+                return
+            stamp = self._clock()
+            self._publish(
+                [0, 0, 0, 0, 0, 1, len(self._pressed_keys), stamp - started], timestamp=stamp
+            )
 
     def mouse_clicked(self, _x, _y, button, pressed: bool, *_event) -> None:
         """Publish a timed press or release, with a click count on press only."""
         with self._lock:
             stamp = self._clock()
             code = MOUSE_BUTTONS.get(getattr(button, "name", button), -1)
-            self._publish([0, int(pressed), 0, code, 1 if pressed else -1], timestamp=stamp)
+            self._publish(
+                [0, int(pressed), 0, code, 1 if pressed else -1, 0, 0, 0], timestamp=stamp
+            )
 
     def mouse_moved(self, x: float, y: float, *_event) -> None:
         """Publish the distance from the immediately preceding pointer position."""
@@ -58,7 +99,7 @@ class InputActivity:
                 previous_x, previous_y = self._previous_position
                 distance = math.hypot(x - previous_x, y - previous_y)
                 if distance:
-                    self._publish([0, 0, distance, 0, 0], timestamp=stamp)
+                    self._publish([0, 0, distance, 0, 0, 0, 0, 0], timestamp=stamp)
             self._previous_position = (x, y)
 
 
@@ -107,6 +148,7 @@ def create_stream_info(lsl):
         "mouse_button_codes", "0=none,-1=other,1=left,2=right,3=middle,4=x1,5=x2"
     )
     desc.append_child_value("mouse_button_states", "0=none,1=press,-1=release")
+    desc.append_child_value("keyboard_state_reference", "after_key_event")
     channels = desc.append_child("channels")
     for label, unit in CHANNELS:
         channel = channels.append_child("channel")
@@ -122,7 +164,7 @@ def run_input_activity(stop: Event, ready: Callable | None = None) -> None:
     outlet = lsl.StreamOutlet(create_stream_info(lsl), chunk_size=1, max_buffered=60)
     activity = InputActivity(lsl.local_clock, outlet.push_sample)
     listeners = (
-        keyboard.Listener(on_press=activity.key_pressed),
+        keyboard.Listener(on_press=activity.key_pressed, on_release=activity.key_released),
         mouse.Listener(on_move=activity.mouse_moved, on_click=activity.mouse_clicked),
     )
     loggers = ()

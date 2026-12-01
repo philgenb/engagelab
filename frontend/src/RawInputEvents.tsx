@@ -8,20 +8,25 @@ import type { Stream } from "./types";
 
 type InputEvent = {
   seconds: number;
-  values: [keyPresses: number, clicks: number, distance: number, button: number, state: number];
+  values: [
+    keyPresses: number, clicks: number, distance: number, button: number, state: number,
+    keyReleases?: number, keysHeld?: number, holdSeconds?: number,
+  ];
 };
 type EventPage = { offset: number; total: number; events: InputEvent[] };
 type InputStream = Pick<Stream, "uid" | "name">;
 
 const pageSize = 25;
 const buttonNames: Record<number, string> = { 1: "Left", 2: "Right", 3: "Middle", 4: "X1", 5: "X2" };
-const distanceFormat = new Intl.NumberFormat("en", { maximumFractionDigits: 3 });
+const eventValueFormat = new Intl.NumberFormat("en", { maximumFractionDigits: 3 });
 
 function eventLabel(event: InputEvent) {
-  const [keys, clicks, distance, , state] = event.values;
+  const [keys, clicks, distance, , state, keyReleases, , holdSeconds] = event.values;
   if (clicks) return "Mouse press";
   if (state < 0) return "Mouse release";
   if (keys) return "Key press";
+  if (keyReleases) return holdSeconds == null ? "Key release"
+    : `Key release · ${eventValueFormat.format(holdSeconds)} s held`;
   if (distance) return "Pointer movement";
   return "Input event";
 }
@@ -94,6 +99,7 @@ function InputEventTable({ sessionId, streams, position }: {
         <option value="clicks">Clicks</option>
         <option value="mouse_buttons">Mouse presses and releases</option>
         <option value="key_presses">Key presses</option>
+        <option value="key_releases">Key releases</option>
         <option value="mouse_moves">Pointer movement</option>
       </select>
       <button type="button" className="button button-secondary button-small"
@@ -117,7 +123,7 @@ function InputEventTable({ sessionId, streams, position }: {
               </button></td>
               <td>{eventLabel(event)}</td>
               <td>{event.values[3] ? (buttonNames[event.values[3]] ?? "Other") : "–"}</td>
-              <td>{event.values[2] ? `${distanceFormat.format(event.values[2])} px` : "–"}</td>
+              <td>{event.values[2] ? `${eventValueFormat.format(event.values[2])} px` : "–"}</td>
             </tr>)}</tbody>
           </table>
         </div>

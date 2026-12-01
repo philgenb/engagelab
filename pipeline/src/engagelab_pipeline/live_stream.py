@@ -3,7 +3,7 @@
 from collections import deque
 from math import isfinite
 
-from .sources.input_activity import CHANNELS, INPUT_EVENT_SCHEMA
+from .sources.input_activity import INPUT_EVENT_CHANNEL_COUNTS
 
 BUCKETS_PER_SECOND = 4
 WINDOW_SECONDS = 12
@@ -26,14 +26,13 @@ class LiveStream:
             self.labels = [("Frames", "fps")]
         elif info.channel_format() == string_format:
             self.kind = "text"
-        elif (
-            info.channel_count() == len(CHANNELS)
-            and desc.child_value("schema") == INPUT_EVENT_SCHEMA
-        ):
+        elif info.channel_count() == INPUT_EVENT_CHANNEL_COUNTS.get(desc.child_value("schema")):
             self.kind = "input"
             self.labels = [
-                ("Key presses", ""), ("Mouse clicks", ""),
-                ("Mouse releases", ""), ("Pointer movement", "px"),
+                ("Key presses", ""),
+                ("Mouse clicks", ""),
+                ("Mouse releases", ""),
+                ("Pointer movement", "px"),
             ]
         if self.kind in {"numeric", "text"}:
             self.labels = []
@@ -57,7 +56,7 @@ class LiveStream:
             values = [len(samples)]
         elif self.kind == "input":
             values = [0, 0, 0, 0.0]
-            for keys, clicks, distance, _, button_state in samples:
+            for keys, clicks, distance, _, button_state, *_ in samples:
                 values[0] += _finite(keys) or 0
                 values[1] += _finite(clicks) or 0
                 values[2] += button_state == -1

@@ -141,10 +141,12 @@ On macOS, allow **Input Monitoring** in **System Settings > Privacy & Security**
 the app launching the command, such as PyCharm or Terminal. Quit and reopen that app
 after granting access.
 
-LabRecorder writes one timestamped LSL sample per key press, mouse press or release, and
-nonzero mouse movement to `recording.xdf`. Mouse presses contribute 1 to `mouse_clicks`.
-The outlet records mouse button codes and movement distance, and omits key identities and
-pointer coordinates. Games that lock or recenter the pointer can affect the measured distance.
+LabRecorder writes timestamped key presses and releases, mouse button events, and nonzero
+mouse movement to `recording.xdf`. Repeated key-down events for a held key are skipped.
+Keyboard events record the number of keys held after the event. Releases also record the
+hold duration for that key. The outlet stores mouse button codes and movement distance
+and omits key identities and pointer coordinates. Games that lock or recenter the pointer
+can affect the measured distance.
 
 **Input sum window (seconds)** sets the session's default width for the analysis. Analysis
 sums events from XDF in windows anchored at session start, including a shorter final window
