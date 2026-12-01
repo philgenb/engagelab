@@ -532,6 +532,7 @@ input[type="checkbox"] { accent-color: var(--accent); width: 17px; height: 17px;
 .template-field-wide { grid-column: 1 / -1; }
 .template-field-wide p { margin-top: 8px; font-size: 12px; }
 .session-study-info { margin-bottom: 16px; }
+.session-study-info a { color: var(--accent); text-underline-offset: 2px; }
 .experiment-markers { display: flex; flex-wrap: wrap; gap: 8px; }
 .experiment-markers .button[data-used] { background: var(--accent-dim); border-color: #3a6664; color: var(--accent); box-shadow: 0 0 8px #7edacd19; }
 .experiment-markers .button[data-used]:hover:not(:disabled) { border-color: var(--accent); }

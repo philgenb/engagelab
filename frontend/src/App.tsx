@@ -356,6 +356,7 @@ function SessionDetails({ id, live, tab }: { id: string; live: Session | null; t
   const showAnalysis = tab === "analysis" && session.status !== "recording";
   const showRawEvents = tab === "raw-events" && session.status !== "recording";
   const showOverview = !showAnalysis && !showRawEvents;
+  const gameUrl = session.game_url;
   return <>
     <button className="text-button back-link" onClick={() => navigate("library")}>← Session library</button>
     <PageHeading title={session.name} description={`${session.game || "No game specified"} · ${formatDate(session.created_at)} · ${formatDuration(session.duration_seconds)} recorded`}
@@ -367,11 +368,13 @@ function SessionDetails({ id, live, tab }: { id: string; live: Session | null; t
       <a href={`${sessionRoute}/analysis`} aria-current={showAnalysis ? "page" : undefined}>Analysis</a>
       <a href={`${sessionRoute}/raw-events`} aria-current={showRawEvents ? "page" : undefined}>Raw events</a>
     </nav>}
-    {showOverview && (session.participant_id || session.game_id || session.game_url) &&
+    {showOverview && (session.participant_id || session.game_id || gameUrl) &&
       <section className="panel session-study-info"><dl className="definition-list">
         {session.participant_id && <div><dt>Participant ID</dt><dd>{session.participant_id}</dd></div>}
         {session.game_id && <div><dt>Game ID</dt><dd>{session.game_id}</dd></div>}
-        {session.game_url && <div><dt>Game URL</dt><dd>{session.game_url}</dd></div>}
+        {gameUrl && <div><dt>Game URL</dt><dd>{/^https?:\/\//i.test(gameUrl)
+          ? <a href={gameUrl} target="_blank" rel="noopener noreferrer">{gameUrl}</a>
+          : gameUrl}</dd></div>}
       </dl></section>}
     {showOverview && <div className="recording-metrics detail-metrics"><Metric label="Duration" value={formatDuration(session.duration_seconds)} note="Total recording time" />
       <Metric label="Recorded sources" value={String(session.streams.length)} note="With individual stream metadata" />
