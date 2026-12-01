@@ -128,7 +128,7 @@ export function VideoLayout<T extends LayoutSource>({ sources, render, children,
   return <div className="video-layout" ref={host}>
     {toolsAbove && tools}
     <div className="video-stage" ref={stage} data-dragging={dragging || undefined}
-      style={{ "--video-stage-width": layout.width ? `${layout.width}px` : "89dvh" } as CSSProperties}
+      style={{ "--video-stage-width": layout.width === null ? undefined : `${layout.width}px` } as CSSProperties}
       onPointerMove={move} onPointerUp={finish} onPointerCancel={finish} onLostPointerCapture={finish}
       onDragStart={(event) => event.preventDefault()}>
       <div className="gameplay-layer">{render(sources[0])}</div>

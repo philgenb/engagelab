@@ -193,7 +193,7 @@ export function SessionVideos({ session, view }: { session: Session; view?: Play
   const title = sources.length === 0 ? "Session playback" : active
     ? webcam ? "Live webcam" : "Live gameplay"
     : webcam ? "Webcam recording" : "Gameplay recording";
-  return <section className="panel video-panel" ref={panel}>
+  return <section className="panel video-panel" data-view={active ? undefined : view} ref={panel}>
     <div className="panel-heading"><div><h2>{title}</h2>
       {!!sources.length && <p>{sources.map(({ stream }) => stream.name).join(" + ")}</p>}</div>
       {!!sources.length && <div className="video-toolbar">{active ? <Badge tone="warning">Live · up to 5 fps preview</Badge> : <Badge tone="positive">LSL session timeline</Badge>}
