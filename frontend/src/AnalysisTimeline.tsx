@@ -402,8 +402,6 @@ export function useAnalysisTimeline(sessionId: string | undefined, position: Tim
         </button>)}
     </div>}
     {errorAlert}
-    {!error && showRawInput && inputStreams.some((stream) => stream.raw_input_channels === undefined) &&
-      <p role="status">Loading raw input events…</p>}
   </div>;
   return {
     controls,
