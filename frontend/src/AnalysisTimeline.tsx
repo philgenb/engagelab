@@ -3,7 +3,7 @@ import type { CSSProperties, MouseEvent, PointerEvent, ReactNode } from "react";
 import { ChevronLeft, ChevronRight, GripVertical, LoaderCircle, TriangleAlert } from "lucide-react";
 import { request } from "./api";
 import { EmptyState } from "./components";
-import { markerLabel } from "./ExperimentMarkers";
+import { isPhaseMarker, markerLabel } from "./ExperimentMarkers";
 import {
   clampTrackHeight, COMPACT_TRACK_HEIGHT, eventPlot, formatTimelineTime, MAX_TRACK_HEIGHT,
   metricPlot, moveTimelineTrack, nearestReading, phaseIntervals, timelineWindow,
@@ -24,6 +24,7 @@ const phases = [
   { key: "baseline", title: "Baseline" },
   { key: "game", title: "Game" },
   { key: "questionnaire", title: "Survey" },
+  { key: "custom", title: "Custom" },
 ];
 
 function channelLabel(label: string) {
@@ -34,15 +35,14 @@ function formatValue(value: number) {
   return value !== 0 && Math.abs(value) < 0.001 ? value.toExponential(1) : number.format(value);
 }
 
-function PhaseTrack({ phase, title, markers, start, end, time, seek }: {
-  phase: string; title: string; markers: SessionMarker[]; start: number; end: number;
+function LabelTrack({ phase, title, events, heading, start, end, time, seek }: {
+  phase: string; title: string; events: SessionMarker[]; heading: boolean; start: number; end: number;
   time: number; seek: (seconds: number) => void;
 }) {
-  const events = markers.filter(({ label }) => label === `${phase}_start` || label === `${phase}_end`);
-  if (!events.length) return null;
   const position = (seconds: number) => (seconds - start) / (end - start) * 100;
-  const intervals = phaseIntervals(events, phase);
+  const intervals = phase === "custom" ? [] : phaseIntervals(events, phase);
   return <div className={`timeline-grid phase-track phase-${phase}`} aria-label={`${title} markers`}>
+    {heading && <h3 className="session-label-heading">Session labels</h3>}
     <span className="phase-name">{title}</span>
     <div className="phase-ribbon">
       {intervals.map(([from, to], index) => from < end && to > start &&
@@ -264,28 +264,20 @@ function Timeline({ sessionId, streams, markers, start, end, hidden, hover, onHo
     if (drop) move(current.id, drop);
     clearGesture(event);
   };
+  const labelTracks = phases.map(({ key, title }) => ({ key, title, events: markers.filter(({ label }) => (
+    key === "custom" ? !isPhaseMarker(label) : label === `${key}_start` || label === `${key}_end`
+  )) })).filter(({ events }) => events.length > 0);
   return <div className="metric-timeline">
     <h2 className="sr-only">Timeline</h2>
-    <div className="timeline-grid timeline-header">
-      {!!markers.length && <select className="timeline-marker-select" aria-label="Jump to session marker" value="" onChange={(event) => {
-        if (event.currentTarget.value === "") return;
-        const marker = markers[Number(event.currentTarget.value)];
-        onHover(null);
-        seek(marker.seconds);
-      }}>
-        <option value="" disabled>Jump to marker</option>
-        {markers.map((marker, index) => <option key={index} value={index}>
-          {formatTimelineTime(marker.seconds, 2)} · {markerLabel(marker.label)}
-        </option>)}
-      </select>}
+    <div className="timeline-grid">
       <div className="timeline-ruler mono" aria-hidden="true">{[0, 0.25, 0.5, 0.75, 1].map((fraction) =>
         <span key={fraction} style={{ left: `${fraction * 100}%` }}>
           {formatTimelineTime(start + fraction * (end - start), end - start < 6 ? 1 : 0)}
         </span>)}</div>
     </div>
-    {!!markers.length && <div className="phase-tracks">
-      {phases.map(({ key, title }) => <PhaseTrack key={key} phase={key} title={title}
-        markers={markers} start={start} end={end} time={time} seek={seek} />)}
+    {!!labelTracks.length && <div className="phase-tracks">
+      {labelTracks.map(({ key, title, events }, index) => <LabelTrack key={key} phase={key} title={title}
+        heading={index === 0} events={events} start={start} end={end} time={time} seek={seek} />)}
     </div>}
     <span className="sr-only" aria-live="polite">{announcement}</span>
     {!!tracks.size && (!visible.length

@@ -86,6 +86,14 @@ def test_template_records_raw_clicks_and_markers_and_rebins_them(tmp_path, monke
         callbacks["on_move"](0, 0, False)
         callbacks["on_move"](3, 4, False)
         assert client.post(f"{base}/markers", json={"label": "game_start"}).status_code == 200
+        for invalid in ("   ", "start", "game_end", "questionnaire_end", "bad\0label"):
+            assert client.post(
+                f"{base}/markers", json={"label": invalid, "custom": True}
+            ).status_code == 422
+        for label in ("  Münze gefunden  ", "Münze gefunden"):
+            marker = client.post(f"{base}/markers", json={"label": label, "custom": True})
+            assert marker.status_code == 200, marker.text
+            assert marker.json()["label"] == "Münze gefunden"
         deadline = time.monotonic() + 2
         while True:
             response = client.get("/api/recording?include_live=true")
@@ -146,6 +154,8 @@ def test_template_records_raw_clicks_and_markers_and_rebins_them(tmp_path, monke
             assert [marker["label"] for marker in metrics["markers"]] == [
                 "baseline_start",
                 "game_start",
+                "Münze gefunden",
+                "Münze gefunden",
             ]
         narrow = client.get(f"{base}/metrics?input_window_seconds=0.1").json()
         points = narrow["streams"][0]["channels"][1]["points"]

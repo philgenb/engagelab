@@ -8,7 +8,7 @@ import numpy as np
 
 from .sources.input_activity import CHANNELS, INPUT_EVENT_SCHEMA
 from .storage import legacy_samples
-from .xdf import PHASE_MARKERS, info_value, load_recording, session_samples
+from .xdf import RECORDING_MARKERS, info_value, load_recording, session_samples
 
 MAX_POINTS = 2400
 InputEventKind = Literal["all", "clicks", "mouse_buttons", "key_presses", "mouse_moves"]
@@ -183,7 +183,7 @@ def load_session_metrics(
             markers = [
                 {"label": label[0], "seconds": float(timestamp)}
                 for label, timestamp in zip(labels, times, strict=True)
-                if label[0] in PHASE_MARKERS
+                if label and label[0] and label[0] not in RECORDING_MARKERS
             ]
     streams = []
     for index, stream in enumerate(session["streams"]):

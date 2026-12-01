@@ -84,6 +84,7 @@ class SessionMarker(BaseModel):
     """Carry the label selected by the experimenter."""
 
     label: str = Field(min_length=1, max_length=40)
+    custom: bool = False
 
 
 def create_app(data_dir: Path | None = None) -> FastAPI:
@@ -182,7 +183,7 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
     def mark_session(session_id: UUID, body: SessionMarker):
         """Write an experimenter marker into the active XDF recording."""
         try:
-            return recorder.mark(str(session_id), body.label)
+            return recorder.mark(str(session_id), body.label, custom=body.custom)
         except RecordingConflict as exc:
             raise HTTPException(409, str(exc)) from exc
         except ValueError as exc:

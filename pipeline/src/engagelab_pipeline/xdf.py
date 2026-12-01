@@ -14,6 +14,7 @@ import pyxdf
 ROOT = Path(__file__).resolve().parents[3]
 ACTIVE_PHASE_MARKERS = frozenset({"baseline_start", "baseline_end", "game_start", "game_end"})
 PHASE_MARKERS = ACTIVE_PHASE_MARKERS | {"questionnaire_start", "questionnaire_end"}
+RECORDING_MARKERS = frozenset({"prepare", "start", "stop"})
 
 
 class XDFUnavailable(RuntimeError):
