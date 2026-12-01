@@ -411,6 +411,7 @@ input[type="checkbox"] { accent-color: var(--accent); width: 17px; height: 17px;
 .session-player { min-width: 0; }
 .video-panel:fullscreen > .recorded-stage:not(.analysis-workspace),
 .video-panel:fullscreen .recorded-stage:not(.analysis-workspace) .session-player { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+.video-panel:fullscreen .analysis-workspace .video-stage { flex: none; width: min(100%, 128dvh); aspect-ratio: 16 / 9; }
 .analysis-workspace { display: grid; grid-template-columns: minmax(0, 1fr); gap: 24px; align-items: start; }
 .analysis-review { row-gap: 8px; }
 .analysis-review .video-layout-tools { margin-block: 0 4px; }
