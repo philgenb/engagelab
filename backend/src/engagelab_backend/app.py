@@ -1,9 +1,13 @@
 """Local API for stream discovery and session recording."""
 
 import asyncio
-from contextlib import asynccontextmanager
+import re
+from collections.abc import Callable
+from contextlib import asynccontextmanager, suppress
+from functools import partial
 from pathlib import Path
-from typing import Annotated
+from threading import Event
+from typing import Annotated, Literal
 from uuid import UUID
 
 from engagelab_pipeline.lsl import LSLUnavailable, discover
@@ -14,7 +18,12 @@ from engagelab_pipeline.session_metrics import (
     load_raw_input_streams,
     load_session_metrics,
 )
-from engagelab_pipeline.sources.input_activity import InputCaptureError, run_input_activity
+from engagelab_pipeline.sources.input_activity import (
+    SHORTCUT_LABEL,
+    InputCaptureError,
+    MarkerShortcut,
+    run_input_activity,
+)
 from engagelab_pipeline.sources.managed import Publisher
 from engagelab_pipeline.sources.screen import ScreenConfig, run_screen
 from engagelab_pipeline.sources.video_control import VideoCaptureError
@@ -24,7 +33,7 @@ from engagelab_pipeline.video_timing import load_video_timing
 from engagelab_pipeline.xdf import XDFUnavailable
 from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.responses import FileResponse, StreamingResponse
-from pydantic import BaseModel, Field, HttpUrl
+from pydantic import BaseModel, Field, HttpUrl, field_validator
 from starlette.concurrency import run_in_threadpool
 
 
@@ -58,19 +67,46 @@ class WebcamTemplate(BaseModel):
     crf: int = 23
 
 
+class MarkerShortcutTemplate(BaseModel):
+    """Validate a key combination captured in the Input Activity settings."""
+
+    key: str
+    modifiers: frozenset[Literal["ctrl", "alt", "shift", "cmd"]] = frozenset()
+
+    @field_validator("key")
+    @classmethod
+    def validate_key(cls, key: str) -> str:
+        key = key.lower()
+        if re.fullmatch(r"f(?:[1-9]|1[0-9]|20)", key):
+            return key
+        if len(key) == 1 and key.isprintable() and not key.isspace():
+            return key
+        raise ValueError("Choose a printable key or F1–F20")
+
+
 class StartRecording(BaseModel):
     """Select discovered LSL streams and local publisher templates."""
 
     stream_uids: list[str] = Field(default_factory=list, max_length=32)
     input_activity: bool = False
+    input_marker_shortcut: MarkerShortcutTemplate | None = None
     screen: ScreenTemplate | None = None
     webcam: WebcamTemplate | None = None
 
-    def publishers(self, data_dir: Path) -> tuple[Publisher, ...]:
+    def publishers(self, data_dir: Path, on_shortcut: Callable[[], None]) -> tuple[Publisher, ...]:
         """Bind the configured local publishers to the session data directory."""
         publishers: list[Publisher] = []
         if self.input_activity:
-            publishers.append(run_input_activity)
+            shortcut = self.input_marker_shortcut
+            publishers.append(
+                partial(
+                    run_input_activity,
+                    shortcut=MarkerShortcut(shortcut.key, shortcut.modifiers),
+                    on_shortcut=on_shortcut,
+                )
+                if shortcut is not None
+                else run_input_activity
+            )
         if self.screen:
             screen_config = ScreenConfig(**self.screen.model_dump(), data_dir=data_dir)
             publishers.append(lambda stop, ready: run_screen(stop, screen_config, ready))
@@ -157,11 +193,24 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
     @app.post("/api/sessions/{session_id}/start")
     def start(session_id: UUID, body: StartRecording):
         """Start recording the selected LSL streams for the given session."""
+        session_key = str(session_id)
+        shortcut_ready = Event()
+
+        def mark_shortcut() -> None:
+            # The input listener also runs while the recorder is still starting its streams.
+            if shortcut_ready.is_set():
+                with suppress(RecordingConflict):
+                    recorder.mark(session_key, SHORTCUT_LABEL, custom=True)
+
         try:
-            publishers = body.publishers(store.root)
+            if body.input_marker_shortcut is not None and not body.input_activity:
+                raise HTTPException(422, "Enable Input Activity to use a marker shortcut")
+            publishers = body.publishers(store.root, mark_shortcut)
             if not body.stream_uids and not publishers:
                 raise HTTPException(422, "Select at least one source")
-            return recorder.start(str(session_id), body.stream_uids, publishers=publishers)
+            started = recorder.start(session_key, body.stream_uids, publishers=publishers)
+            shortcut_ready.set()
+            return started
         except HTTPException:
             raise
         except FileNotFoundError as exc:

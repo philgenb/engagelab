@@ -1,5 +1,6 @@
 import threading
 import time
+from enum import Enum
 from types import SimpleNamespace
 
 import numpy as np
@@ -111,6 +112,39 @@ def test_legacy_input_streams_keep_their_raw_events_charts_and_live_counts(tmp_p
     assert clicks["value"] == 1
 
 
+def test_marker_shortcut_requires_the_selected_modifiers_and_a_new_press():
+    class Key(Enum):
+        alt_l = 1
+        ctrl_r = 2
+        f8 = 3
+
+    markers = []
+    activity = input_activity.InputActivity(
+        lambda: 10,
+        lambda _sample, timestamp: None,
+        shortcut=input_activity.MarkerShortcut("f8", frozenset({"ctrl"})),
+        on_shortcut=lambda: markers.append("shortcut"),
+    )
+    activity.key_pressed(Key.f8)
+    activity.key_pressed(Key.ctrl_r)
+    activity.key_pressed(Key.f8)
+    activity.key_released(Key.f8)
+    activity.key_pressed(Key.alt_l)
+    activity.key_pressed(Key.f8)
+    activity.key_released(Key.f8)
+    activity.key_released(Key.alt_l)
+    activity.key_pressed(Key.f8, injected=True)
+    activity.key_released(Key.f8)
+    assert markers == []
+
+    activity.key_pressed(Key.f8)
+    activity.key_pressed(Key.f8)
+    assert markers == ["shortcut"]
+    activity.key_released(Key.f8)
+    activity.key_pressed(Key.f8)
+    assert markers == ["shortcut", "shortcut"]
+
+
 @pytest.mark.integration
 def test_template_records_raw_clicks_and_markers_and_rebins_them(tmp_path, monkeypatch):
     callbacks = {}
@@ -144,7 +178,10 @@ def test_template_records_raw_clicks_and_markers_and_rebins_them(tmp_path, monke
             },
         ).json()
         base = f"/api/sessions/{session['id']}"
-        response = client.post(f"{base}/start", json={"input_activity": True})
+        response = client.post(
+            f"{base}/start",
+            json={"input_activity": True, "input_marker_shortcut": {"key": "a"}},
+        )
         assert response.status_code == 200, response.text
         started = response.json()
         [stream] = started["streams"]
@@ -189,7 +226,9 @@ def test_template_records_raw_clicks_and_markers_and_rebins_them(tmp_path, monke
         assert preview["live"]["status"] == "receiving"
         totals = [sum(value or 0 for value in lane["points"]) for lane in preview["live"]["lanes"]]
         assert totals == [2, 2, 2, 5]
-        assert "live" not in client.get("/api/recording").json()["streams"][0]
+        snapshot = client.get("/api/recording").json()
+        assert "live" not in snapshot["streams"][0]
+        assert [marker["label"] for marker in snapshot["markers"]].count("shortcut") == 1
         result = client.post("/api/recording/stop").json()
         assert result["status"] == "completed", result.get("error")
         assert "live" not in result["streams"][0]
@@ -242,6 +281,7 @@ def test_template_records_raw_clicks_and_markers_and_rebins_them(tmp_path, monke
             assert source["channels"][1]["points"][0] == [0, 2]
             assert [marker["label"] for marker in metrics["markers"]] == [
                 "baseline_start",
+                "shortcut",
                 "game_start",
                 "Münze gefunden",
                 "Münze gefunden",

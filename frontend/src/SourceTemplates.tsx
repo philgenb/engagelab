@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Keyboard, Monitor, SlidersHorizontal, Video, X } from "lucide-react";
-import type { ScreenTemplate, SourceTemplates as TemplateOptions, WebcamTemplate } from "./types";
+import type { MarkerShortcut, ScreenTemplate, SourceTemplates as TemplateOptions, WebcamTemplate } from "./types";
 
 type TemplateName = keyof TemplateOptions;
 
@@ -10,6 +10,11 @@ const sources = {
   screen: { title: "Screen recording", icon: Monitor },
   webcam: { title: "Webcam", icon: Video },
 };
+const modifierLabels = { ctrl: "Ctrl", alt: "Alt", shift: "Shift", cmd: "Cmd/Win" };
+
+function formatShortcut(shortcut: MarkerShortcut) {
+  return [...shortcut.modifiers.map((modifier) => modifierLabels[modifier]), shortcut.key.toUpperCase()].join(" + ");
+}
 
 function NumberField({ label, value, min, max, step = 1, onChange }: {
   label: string; value: number; min: number; max?: number; step?: number | "any"; onChange: (value: number) => void;
@@ -26,7 +31,7 @@ function TemplateDialog({ source, templates, disabled, onSave, onClose }: {
   const [draft, setDraft] = useState(templates);
   const dialog = useRef<HTMLDialogElement>(null);
   const { title, icon: Icon } = sources[source];
-  const { screen, webcam } = draft;
+  const { input_activity: input, screen, webcam } = draft;
 
   useEffect(() => {
     const current = dialog.current;
@@ -39,6 +44,10 @@ function TemplateDialog({ source, templates, disabled, onSave, onClose }: {
 
   function updateWebcam(settings: Partial<WebcamTemplate>) {
     setDraft((current) => ({ ...current, webcam: { ...current.webcam, settings: { ...current.webcam.settings, ...settings } } }));
+  }
+
+  function updateInput(settings: Partial<TemplateOptions["input_activity"]>) {
+    setDraft((current) => ({ ...current, input_activity: { ...current.input_activity, ...settings } }));
   }
 
   return createPortal(<dialog className="confirmation-dialog template-dialog" ref={dialog}
@@ -57,12 +66,37 @@ function TemplateDialog({ source, templates, disabled, onSave, onClose }: {
       dialog.current?.close();
     }}>
       <fieldset className="fields template-fields" disabled={disabled}>
-        {source === "input_activity" && <div className="template-field-wide">
-          <NumberField label="Input sum window (seconds)" value={draft.input_activity.windowSeconds}
-            min={0.1} max={3600} step="any"
-            onChange={(windowSeconds) => setDraft({ ...draft, input_activity: { ...draft.input_activity, windowSeconds } })} />
-          <p>Sets the window length for analysis. Each click keeps its own timestamp.</p>
-        </div>}
+        {source === "input_activity" && <>
+          <div className="template-field-wide">
+            <NumberField label="Input sum window (seconds)" value={input.windowSeconds}
+              min={0.1} max={3600} step="any"
+              onChange={(windowSeconds) => updateInput({ windowSeconds })} />
+            <p>Sets the window length for analysis. Each click keeps its own timestamp.</p>
+          </div>
+          <div className="template-field-wide">
+            <label htmlFor="marker-shortcut">Marker shortcut</label>
+            <div className="marker-shortcut-field">
+              <input id="marker-shortcut" type="text" readOnly aria-describedby="marker-shortcut-help"
+                placeholder="Press a key combination"
+                value={input.markerShortcut ? formatShortcut(input.markerShortcut) : ""}
+                onKeyDown={(event) => {
+                  const key = event.key.toLowerCase();
+                  if (event.nativeEvent.isComposing || !/^(?:f(?:[1-9]|1\d|20)|\S)$/u.test(key)) return;
+                  event.preventDefault();
+                  if (event.repeat) return;
+                  const modifiers: MarkerShortcut["modifiers"] = [];
+                  if (event.ctrlKey) modifiers.push("ctrl");
+                  if (event.altKey) modifiers.push("alt");
+                  if (event.shiftKey) modifiers.push("shift");
+                  if (event.metaKey) modifiers.push("cmd");
+                  updateInput({ markerShortcut: { key, modifiers } });
+                }} />
+              {input.markerShortcut && <button className="icon-button" type="button" aria-label="Clear marker shortcut"
+                onClick={() => updateInput({ markerShortcut: null })}><X size={14} aria-hidden="true" /></button>}
+            </div>
+            <p id="marker-shortcut-help">Sets the “shortcut” label during recording, even when the game is focused.</p>
+          </div>
+        </>}
         {source === "screen" && <>
           <NumberField label="Monitor" value={screen.settings.monitor} min={1}
             onChange={(monitor) => updateScreen({ monitor })} />
@@ -100,7 +134,8 @@ export function SourceTemplates({ templates, change, disabled }: {
 }) {
   const [configuring, setConfiguring] = useState<TemplateName | null>(null);
   const summaries = {
-    input_activity: `${templates.input_activity.windowSeconds} s analysis window`,
+    input_activity: `${templates.input_activity.windowSeconds} s analysis window${templates.input_activity.markerShortcut
+      ? ` · ${formatShortcut(templates.input_activity.markerShortcut)}` : ""}`,
     screen: `Monitor ${templates.screen.settings.monitor} · ${templates.screen.settings.fps} fps`,
     webcam: `Camera ${templates.webcam.settings.device} · ${templates.webcam.settings.fps} fps`,
   };

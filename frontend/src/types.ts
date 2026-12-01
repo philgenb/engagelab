@@ -55,8 +55,9 @@ export type Session = {
 
 export type ScreenTemplate = { monitor: number; fps: number; max_width: number; crf: number };
 export type WebcamTemplate = { device: number; fps: number; width: number; height: number; crf: number };
+export type MarkerShortcut = { key: string; modifiers: ("ctrl" | "alt" | "shift" | "cmd")[] };
 export type SourceTemplates = {
-  input_activity: { enabled: boolean; windowSeconds: number };
+  input_activity: { enabled: boolean; windowSeconds: number; markerShortcut: MarkerShortcut | null };
   screen: { enabled: boolean; settings: ScreenTemplate };
   webcam: { enabled: boolean; settings: WebcamTemplate };
 };

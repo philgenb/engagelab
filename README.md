@@ -141,6 +141,10 @@ On macOS, allow **Input Monitoring** in **System Settings > Privacy & Security**
 the app launching the command, such as PyCharm or Terminal. Quit and reopen that app
 after granting access.
 
+In the Input Activity settings, focus **Marker shortcut** and press a key or key combination.
+While recording with Input Activity enabled, the combination adds a `shortcut` session marker,
+including while the game is focused.
+
 LabRecorder writes timestamped key presses and releases, mouse button events, and nonzero
 mouse movement to `recording.xdf`. Repeated key-down events for a held key are skipped.
 Keyboard events record the number of keys held after the event. Releases also record the

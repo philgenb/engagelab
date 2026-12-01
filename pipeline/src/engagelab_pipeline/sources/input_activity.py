@@ -4,6 +4,7 @@ import logging
 import math
 import sys
 from collections.abc import Callable
+from dataclasses import dataclass
 from enum import Enum
 from threading import Event, Lock, Thread
 from uuid import uuid4
@@ -27,6 +28,8 @@ INPUT_EVENT_CHANNEL_COUNTS = {
     INPUT_EVENT_SCHEMA: len(CHANNELS),
 }
 MOUSE_BUTTONS = {"left": 1, "right": 2, "middle": 3, "x1": 4, "x2": 5}
+SHORTCUT_LABEL = "shortcut"
+MODIFIER_KEYS = frozenset({"alt", "cmd", "ctrl", "shift"})
 MACOS_INPUT_PERMISSION = (
     "Allow Input Monitoring for the app launching EngageLab in "
     "System Settings > Privacy & Security, then quit and reopen that app."
@@ -37,16 +40,33 @@ class InputCaptureError(RuntimeError):
     """Report an unavailable input listener or missing permission."""
 
 
+@dataclass(frozen=True)
+class MarkerShortcut:
+    """Describe the primary key and modifiers for the session marker."""
+
+    key: str
+    modifiers: frozenset[str]
+
+
 class InputActivity:
     """Timestamp and publish input events, discarding repeated key-downs."""
 
-    def __init__(self, clock: Callable[[], float], publish: Callable):
+    def __init__(
+        self,
+        clock: Callable[[], float],
+        publish: Callable,
+        *,
+        shortcut: MarkerShortcut | None = None,
+        on_shortcut: Callable[[], None] | None = None,
+    ):
         """Keep a shared clock, outlet, and pointer position for the callbacks."""
         self._clock = clock
         self._publish = publish
         self._lock = Lock()
         self._previous_position: tuple[float, float] | None = None
-        self._pressed_keys: dict[object, float] = {}
+        self._pressed_keys: dict[object, tuple[float, str | None]] = {}
+        self._shortcut = shortcut
+        self._on_shortcut = on_shortcut
 
     @staticmethod
     def _key_identity(key):
@@ -56,7 +76,16 @@ class InputActivity:
         code = getattr(key, "vk", None)
         return key if code is None else code
 
-    def key_pressed(self, key, *_event) -> None:
+    @staticmethod
+    def _shortcut_key(key) -> str | None:
+        """Normalize native key names and printable characters for shortcut matching."""
+        name = getattr(key, "name", None)
+        if name:
+            return name.split("_", 1)[0]
+        char = getattr(key, "char", key)
+        return char.lower() if isinstance(char, str) else None
+
+    def key_pressed(self, key, injected: bool = False) -> None:
         """Publish the first key-down until that key is released."""
         if key is None:
             return
@@ -65,8 +94,19 @@ class InputActivity:
             if identity in self._pressed_keys:
                 return
             stamp = self._clock()
-            self._pressed_keys[identity] = stamp
+            name = self._shortcut_key(key) if self._shortcut and not injected else None
+            self._pressed_keys[identity] = (stamp, name)
             self._publish([1, 0, 0, 0, 0, 0, len(self._pressed_keys), 0], timestamp=stamp)
+            matches_shortcut = (
+                self._shortcut
+                and self._shortcut.key == name
+                and (
+                    self._shortcut.modifiers
+                    == MODIFIER_KEYS.intersection(held for _, held in self._pressed_keys.values())
+                )
+            )
+        if matches_shortcut and self._on_shortcut:
+            self._on_shortcut()
 
     def key_released(self, key, *_event) -> None:
         """Publish the release and elapsed hold time for a known press."""
@@ -74,12 +114,12 @@ class InputActivity:
             return
         identity = self._key_identity(key)
         with self._lock:
-            started = self._pressed_keys.pop(identity, None)
-            if started is None:
+            pressed = self._pressed_keys.pop(identity, None)
+            if pressed is None:
                 return
             stamp = self._clock()
             self._publish(
-                [0, 0, 0, 0, 0, 1, len(self._pressed_keys), stamp - started], timestamp=stamp
+                [0, 0, 0, 0, 0, 1, len(self._pressed_keys), stamp - pressed[0]], timestamp=stamp
             )
 
     def mouse_clicked(self, _x, _y, button, pressed: bool, *_event) -> None:
@@ -157,12 +197,20 @@ def create_stream_info(lsl):
     return info
 
 
-def run_input_activity(stop: Event, ready: Callable | None = None) -> None:
+def run_input_activity(
+    stop: Event,
+    ready: Callable | None = None,
+    *,
+    shortcut: MarkerShortcut | None = None,
+    on_shortcut: Callable[[], None] | None = None,
+) -> None:
     """Run the input listeners and outlet until stopped or a listener exits."""
     keyboard, mouse = capture_dependencies()
     lsl = load_lsl()
     outlet = lsl.StreamOutlet(create_stream_info(lsl), chunk_size=1, max_buffered=60)
-    activity = InputActivity(lsl.local_clock, outlet.push_sample)
+    activity = InputActivity(
+        lsl.local_clock, outlet.push_sample, shortcut=shortcut, on_shortcut=on_shortcut
+    )
     listeners = (
         keyboard.Listener(on_press=activity.key_pressed, on_release=activity.key_released),
         mouse.Listener(on_move=activity.mouse_moved, on_click=activity.mouse_clicked),

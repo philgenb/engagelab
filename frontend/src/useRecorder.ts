@@ -13,7 +13,7 @@ export function useRecorder(includeLive = false) {
   const [gameId, setGameId] = useState("");
   const [gameUrl, setGameUrl] = useState("");
   const [templates, setTemplates] = useState<SourceTemplates>({
-    input_activity: { enabled: false, windowSeconds: 1 },
+    input_activity: { enabled: false, windowSeconds: 1, markerShortcut: null },
     screen: { enabled: false, settings: { monitor: 1, fps: 30, max_width: 1280, crf: 23 } },
     webcam: { enabled: false, settings: { device: 0, fps: 30, width: 1280, height: 720, crf: 23 } },
   });
@@ -127,6 +127,7 @@ export function useRecorder(includeLive = false) {
         method: "POST", body: JSON.stringify({
           stream_uids: selected,
           input_activity: templates.input_activity.enabled,
+          input_marker_shortcut: templates.input_activity.enabled ? templates.input_activity.markerShortcut : null,
           screen: templates.screen.enabled ? templates.screen.settings : null,
           webcam: templates.webcam.enabled ? templates.webcam.settings : null,
         }),
