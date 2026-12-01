@@ -548,6 +548,8 @@ input[type="checkbox"] { accent-color: var(--accent); width: 17px; height: 17px;
 .template-fields { min-width: 0; margin: 0; padding: 0; border: 0; }
 .template-field-wide { grid-column: 1 / -1; }
 .template-field-wide p { margin-top: 8px; font-size: 12px; }
+.template-fields .template-feature-toggle { display: flex; align-items: center; cursor: pointer; }
+.template-feature-toggle input[type="checkbox"] { width: 16px; height: 16px; min-height: 0; margin: 0; accent-color: var(--accent); }
 .marker-shortcut-field { display: flex; align-items: center; gap: 8px; margin-top: 10px; }
 .marker-shortcut-field input { flex: 1; min-width: 0; cursor: text; }
 .marker-shortcut-field .icon-button { flex: none; }

@@ -1,11 +1,14 @@
 """Test webcam recording with synthetic camera frames, without accessing hardware."""
 
 import json
+import math
 import socket
 import time
 from types import SimpleNamespace
 
 import pytest
+from engagelab_backend.app import create_app
+from engagelab_pipeline.sources.head_tracking import HeadTracking
 from engagelab_pipeline.sources.screen import ScreenConfig, ScreenService
 from engagelab_pipeline.sources.video_control import (
     SCREEN_SCHEMA,
@@ -15,6 +18,8 @@ from engagelab_pipeline.sources.video_control import (
 )
 from engagelab_pipeline.sources.webcam import WebcamConfig, WebcamService
 from engagelab_pipeline.storage import SessionStore
+from engagelab_pipeline.xdf import load_recording, session_samples
+from fastapi.testclient import TestClient
 
 
 class FakeCamera:
@@ -129,6 +134,84 @@ def test_camera_disconnect_reports_failure_and_releases_device(tmp_path, monkeyp
     result = service.stop(session["id"])
     assert result["video_status"] == "failed"
     assert "disconnected" in result["video_error"]
+
+
+def test_head_tracking_measures_position_and_resets_movement_when_face_is_lost():
+    cv2 = pytest.importorskip("cv2")
+    np = pytest.importorskip("numpy")
+    frame = np.zeros((60, 80, 3), dtype=np.uint8)
+    tracking = HeadTracking(cv2, None, rate=10)
+    assert tracking.measure(frame, 0)[4] == 0
+    faces = iter([[(0, 0, 24, 24), (20, 10, 32, 32)], [(28, 10, 32, 32)], [], [(40, 10, 32, 32)]])
+    tracking.detector = SimpleNamespace(detectMultiScale=lambda *_args, **_kwargs: next(faces))
+
+    x, y, width, speed, detected = tracking.measure(frame, 1)
+    assert (x, y, width, detected) == pytest.approx((45, 100 * 26 / 60, 40, 1))
+    assert math.isnan(speed)
+    x, _, _, speed, _ = tracking.measure(frame, 1.1)
+    alpha = 1 - math.exp(-0.1 / 0.12)
+    assert x == pytest.approx(45 + 10 * alpha)
+    assert speed == pytest.approx(80 * alpha)
+    missing = tracking.measure(frame, 1.2)
+    assert all(map(math.isnan, missing[:4]))
+    assert missing[4] == 0
+    assert math.isnan(tracking.measure(frame, 1.3)[3])
+
+
+@pytest.mark.integration
+def test_webcam_template_records_head_tracking_on_the_video_clock(tmp_path, monkeypatch):
+    cv2 = pytest.importorskip("cv2")
+    pytest.importorskip("av")
+    pytest.importorskip("PIL.Image")
+    np = pytest.importorskip("numpy")
+    camera = FakeCamera(np.zeros((48, 64, 3), dtype=np.uint8))
+    monkeypatch.setattr(cv2, "VideoCapture", lambda _device: camera)
+    detections = iter([[(8, 8, 24, 24)], [], [(16, 8, 24, 24)]])
+    monkeypatch.setattr(
+        cv2,
+        "CascadeClassifier",
+        lambda _path: SimpleNamespace(
+            empty=lambda: False,
+            detectMultiScale=lambda *_args, **_kwargs: next(detections, [(16, 8, 24, 24)]),
+        ),
+    )
+    app = create_app(tmp_path)
+    with TestClient(app) as client:
+        session = client.post("/api/sessions", json={"name": "Head tracking test"}).json()
+        base = f"/api/sessions/{session['id']}"
+        response = client.post(
+            f"{base}/start",
+            json={"webcam": {"width": 64, "height": 48, "head_tracking": True}},
+        )
+        assert response.status_code == 200, response.text
+        webcam, head = response.json()["streams"]
+        assert (webcam["type"], head["type"], head["channel_count"]) == (
+            "Webcam",
+            "HeadTracking",
+            5,
+        )
+
+        deadline = time.monotonic() + 4
+        while time.monotonic() < deadline:
+            live = client.get("/api/recording?include_live=true").json()["streams"][1]
+            if live["sample_count"] >= 3:
+                break
+            time.sleep(0.05)
+        assert live["sample_count"] >= 3
+        assert live["live"]["lanes"][-1]["label"] == "Face detected"
+        finished = client.post("/api/recording/stop").json()
+        assert finished["status"] == "completed", finished.get("error")
+        assert camera.released
+        directory = app.state.store.directory(session["id"])
+        streams, start, end = load_recording(directory, finished)
+        _, video_times = session_samples(streams[webcam["uid"]], start, end)
+        values, head_times = session_samples(streams[head["uid"]], start, end)
+        assert values[:3, 4].tolist() == [1, 0, 1]
+        assert all(np.min(np.abs(video_times - stamp)) < 0.01 for stamp in head_times)
+        [head_metrics] = client.get(f"{base}/metrics").json()["streams"]
+        assert head_metrics["name"] == "Head tracking"
+        assert head_metrics["channels"][0]["label"] == "Head position X"
+        assert any(value is None for _, value in head_metrics["channels"][0]["points"])
 
 
 def test_webcam_and_screen_write_separate_videos_in_one_session(tmp_path, monkeypatch):

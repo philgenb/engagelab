@@ -10,6 +10,7 @@ from typing import IO
 
 from .live_stream import LiveStream
 from .lsl import describe, load_lsl
+from .sources.head_tracking import HEAD_TRACKING_SCHEMA
 from .sources.managed import Publisher, managed_publisher
 from .sources.video_control import VideoCaptureError, VideoClient
 from .storage import SessionStore, utc_now
@@ -158,7 +159,7 @@ class Recorder:
                 managed = [
                     resources.enter_context(managed_publisher(publish)) for publish in publishers
                 ]
-                stream_uids = [*stream_uids, *(uid for uid, _ in managed)]
+                stream_uids = [*stream_uids, *(uid for uids, _ in managed for uid in uids)]
                 available = {info.uid(): info for info in lsl.resolve_streams(wait_time=1.0)}
                 if set(stream_uids) - available.keys():
                     raise ValueError("Selected streams disappeared; refresh the stream list")
@@ -167,6 +168,7 @@ class Recorder:
                     (directory / "events.jsonl").open("x", encoding="utf-8")
                 )
                 sources = []
+                required_webcams = set()
                 for index, uid in enumerate(stream_uids):
                     inlet = lsl.StreamInlet(available[uid], max_buflen=60, processing_flags=0)
                     resources.callback(inlet.close_stream)
@@ -193,6 +195,9 @@ class Recorder:
                     )
                     now = lsl.local_clock()
                     video = VideoClient.from_info(info)
+                    desc = info.desc()
+                    if desc.child_value("schema") == HEAD_TRACKING_SCHEMA:
+                        required_webcams.add(desc.child_value("webcam_source_id"))
                     sources.append(
                         Source(
                             inlet,
@@ -203,6 +208,10 @@ class Recorder:
                             LiveStream(info, video=video is not None, string_format=lsl.cf_string),
                         )
                     )
+                if required_webcams - {
+                    source.metadata["source_id"] for source in sources if source.video
+                }:
+                    raise ValueError("Select the matching Webcam stream to record Head tracking")
                 marker_source = f"engagelab-session-{session_id}"
                 marker_info = lsl.StreamInfo(
                     "EngageLab session", "Markers", 1, 0, "string", marker_source

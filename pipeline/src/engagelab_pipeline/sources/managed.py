@@ -5,14 +5,14 @@ from collections.abc import Callable
 from concurrent.futures import Future
 from contextlib import contextmanager
 
-Publisher = Callable[[threading.Event, Callable[[str], None]], None]
+Publisher = Callable[[threading.Event, Callable[[str | tuple[str, ...]], None]], None]
 
 
 @contextmanager
 def managed_publisher(publish: Publisher):
-    """Start a publisher, wait for its LSL outlet, and stop it on session cleanup."""
+    """Wait for the publisher's LSL outlets and stop it on session cleanup."""
     stop = threading.Event()
-    ready: Future[str] = Future()
+    ready: Future[str | tuple[str, ...]] = Future()
     finished: Future[None] = Future()
 
     def run() -> None:
@@ -34,7 +34,8 @@ def managed_publisher(publish: Publisher):
             uid = ready.result(timeout=15)
         except TimeoutError as exc:
             raise RuntimeError("Timed out while starting a local publisher") from exc
-        yield uid, finished
+        uids = (uid,) if isinstance(uid, str) else uid
+        yield uids, finished
     finally:
         stop.set()
         thread.join(timeout=3)

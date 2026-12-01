@@ -15,7 +15,7 @@ export function useRecorder(includeLive = false) {
   const [templates, setTemplates] = useState<SourceTemplates>({
     input_activity: { enabled: false, windowSeconds: 1, markerShortcut: null },
     screen: { enabled: false, settings: { monitor: 1, fps: 30, max_width: 1280, crf: 23 } },
-    webcam: { enabled: false, settings: { device: 0, fps: 30, width: 1280, height: 720, crf: 23 } },
+    webcam: { enabled: false, settings: { device: 0, fps: 30, width: 1280, height: 720, crf: 23, head_tracking: false } },
   });
   const templateCount = Object.values(templates).filter(({ enabled }) => enabled).length;
   const [busy, setBusy] = useState(false);

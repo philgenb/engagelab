@@ -65,6 +65,7 @@ class WebcamTemplate(BaseModel):
     width: int = 1280
     height: int = 720
     crf: int = 23
+    head_tracking: bool = False
 
 
 class MarkerShortcutTemplate(BaseModel):

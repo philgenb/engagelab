@@ -9,6 +9,7 @@ from pathlib import Path
 from uuid import uuid4
 
 from ..lsl import load_lsl
+from .head_tracking import MAX_RATE, HeadTracking, create_head_stream_info
 from .video_control import WEBCAM_SCHEMA, VideoCaptureError, VideoServer
 from .video_service import VideoService
 
@@ -23,6 +24,7 @@ class WebcamConfig:
     height: int = 720
     crf: int = 23
     data_dir: Path | None = None
+    head_tracking: bool = False
 
     def __post_init__(self):
         """Validate the camera index, frame rate, and encoder settings."""
@@ -96,6 +98,7 @@ class WebcamService(VideoService):
         self.lsl = lsl
         self.camera = None
         self.pending = None
+        self.head_tracking: HeadTracking | None = None
 
     def open_capture(self):
         """Open the camera, request its settings, and retain the first timed frame."""
@@ -119,6 +122,8 @@ class WebcamService(VideoService):
             if not ok or frame is None:
                 raise VideoCaptureError("Webcam opened but did not provide a frame")
             self.pending = (frame, stamp)
+            if self.head_tracking is not None:
+                self.head_tracking.start()
         except Exception:
             self.close_capture()
             raise
@@ -129,6 +134,8 @@ class WebcamService(VideoService):
             self.camera.release()
             self.camera = None
         self.pending = None
+        if self.head_tracking is not None:
+            self.head_tracking.stop()
 
     def capture_frame(self, outlet):
         """Write the pending or next camera frame if a recording is active.
@@ -160,6 +167,8 @@ class WebcamService(VideoService):
                     )
                     image = canvas
                 self.write_image(image, stamp, outlet)
+                if self.head_tracking is not None:
+                    self.head_tracking.submit(frame, stamp)
             except Exception as exc:
                 self.error = f"Webcam recording failed: {exc}"
                 self.stop(self.session_id)
@@ -175,8 +184,15 @@ def run_webcam(stop: threading.Event, config: WebcamConfig, ready=None) -> None:
         server.start()
         info = create_stream_info(lsl, config, server)
         outlet = lsl.StreamOutlet(info, chunk_size=1, max_buffered=60)
+        uid = outlet.get_info().uid()
+        if config.head_tracking:
+            rate = min(config.fps, MAX_RATE)
+            head_info = create_head_stream_info(lsl, info, rate)
+            head_outlet = lsl.StreamOutlet(head_info, chunk_size=1, max_buffered=60)
+            service.head_tracking = HeadTracking(cv2, head_outlet, rate)
+            uid = (uid, head_outlet.get_info().uid())
         if ready:
-            ready(outlet.get_info().uid())
+            ready(uid)
         print(
             f"Webcam source available: camera {config.device}, "
             f"{config.width} x {config.height}, target {config.fps:g} fps. "

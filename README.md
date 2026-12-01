@@ -114,6 +114,14 @@ Webcam defaults to camera index 0; try `--device 1` for another camera. On macOS
 PyCharm or Terminal in System Settings > Privacy & Security and restart the application
 if necessary. Close other applications using the camera if it cannot be opened.
 
+Enable **Track head position and movement** in the Webcam template settings to also record
+**Head tracking**. The stream uses the webcam's capture timestamps and works with the existing
+webcam dependencies. It contains the face center and width relative to the camera image,
+movement speed as a percentage of the image diagonal per second, and a face-detected flag.
+The detector samples up to 10 frames per second. Positions and movement are missing when
+no frontal face is detected. For a standalone publisher, use `engagelab webcam --head-tracking`
+and select both **Webcam** and **Head tracking** in the discovered sources.
+
 The camera is opened only when an EngageLab session starts, and released on stop or capture
 failure. Merely running the publisher or discovering streams does not activate it.
 The webcam uses the same local control protocol, data directory and file layout as the

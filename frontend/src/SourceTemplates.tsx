@@ -119,6 +119,14 @@ function TemplateDialog({ source, templates, disabled, onSave, onClose }: {
             onChange={(height) => updateWebcam({ height })} />
           <NumberField label="H.264 quality (CRF)" value={webcam.settings.crf} min={0} max={51}
             onChange={(crf) => updateWebcam({ crf })} />
+          <div className="template-field-wide">
+            <label className="template-feature-toggle">
+              <input type="checkbox" checked={webcam.settings.head_tracking}
+                onChange={(event) => updateWebcam({ head_tracking: event.currentTarget.checked })} />
+              Track head position and movement
+            </label>
+            <p>Records face position and movement in the camera image as a separate stream.</p>
+          </div>
         </>}
       </fieldset>
       <div className="dialog-actions">
@@ -137,7 +145,8 @@ export function SourceTemplates({ templates, change, disabled }: {
     input_activity: `${templates.input_activity.windowSeconds} s analysis window${templates.input_activity.markerShortcut
       ? ` · ${formatShortcut(templates.input_activity.markerShortcut)}` : ""}`,
     screen: `Monitor ${templates.screen.settings.monitor} · ${templates.screen.settings.fps} fps`,
-    webcam: `Camera ${templates.webcam.settings.device} · ${templates.webcam.settings.fps} fps`,
+    webcam: `Camera ${templates.webcam.settings.device} · ${templates.webcam.settings.fps} fps${templates.webcam.settings.head_tracking
+      ? " · Head tracking" : ""}`,
   };
 
   return <section className="panel">

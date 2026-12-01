@@ -1,4 +1,4 @@
-import { Activity, Gamepad2, Heart, Keyboard, Layers3, MousePointer2, Radio, Trash2, Video } from "lucide-react";
+import { Activity, Gamepad2, Heart, Keyboard, Layers3, MousePointer2, Radio, ScanFace, Trash2, Video } from "lucide-react";
 import type { ReactNode } from "react";
 import type { Session, Stream } from "./types";
 
@@ -22,6 +22,7 @@ export function StreamIcon({ stream }: { stream: Stream }) {
   if (/heart|ecg|bpm/.test(kind)) return <Heart className="signal-heart" />;
   if (/mouse/.test(kind)) return <MousePointer2 className="signal-input" />;
   if (/input|keyboard/.test(kind)) return <Keyboard className="signal-input" />;
+  if (stream.type === "HeadTracking") return <ScanFace />;
   if (/video|camera|webcam|screen/.test(kind)) return <Video className="signal-game" />;
   if (/game|motion|flow/.test(kind)) return <Gamepad2 className="signal-game" />;
   return <Activity />;

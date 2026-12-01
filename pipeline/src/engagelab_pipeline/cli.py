@@ -44,6 +44,7 @@ def main() -> None:
     webcam.add_argument("--height", type=int, default=720)
     webcam.add_argument("--crf", type=int, default=23)
     webcam.add_argument("--data-dir", type=Path)
+    webcam.add_argument("--head-tracking", action="store_true", help="Publish head measurements")
     record = commands.add_parser("record", help="Record selected LSL streams")
     record.add_argument("--name", required=True)
     record.add_argument("--game", default="")
@@ -92,6 +93,7 @@ def main() -> None:
                 args.height,
                 args.crf,
                 args.data_dir,
+                head_tracking=args.head_tracking,
             )
             run_webcam(stop, config)
         except (VideoCaptureError, ValueError) as exc:
